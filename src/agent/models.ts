@@ -11,7 +11,7 @@ import {
 	type ModelThinkingLevel,
 	type MutableModels,
 } from "@earendil-works/pi-ai";
-import { loadProvider } from "./providers.ts";
+import { loadProvider, ModelsJsonError } from "./providers.ts";
 
 /**
  * Auth context for pi-ai that reads provider variables from a snapshot taken before secrets were scrubbed from
@@ -48,7 +48,10 @@ export async function createAgentModels(options: {
 	readonly credentials: CredentialStore;
 	readonly authContext?: AuthContext;
 }): Promise<MutableModels> {
-	const provider = await loadProvider(options.provider);
+	const provider = await loadProvider(options.provider).catch((error: unknown) => {
+		if (error instanceof ModelsJsonError) throw new StartupError(`PI_PROVIDER: ${error.message}`, 2);
+		throw error;
+	});
 	if (provider === undefined)
 		throw new StartupError(`PI_PROVIDER: unknown provider ${JSON.stringify(options.provider)}`, 2);
 	const models = createModels({
