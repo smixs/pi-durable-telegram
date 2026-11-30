@@ -1,4 +1,4 @@
-// Conformance of index-db.ts to tla/HistoryIndex.tla: the invariants of the model checked on the real code.
+// Conformance of index-db.ts to docs/formal/history/HistoryIndex.tla: the invariants of the model checked on the real code.
 // (a) every source entry up to the published cursor is in the index exactly once;
 // (b) the cursor commits with its batch: a failed batch leaves neither documents nor cursor;
 // (v) another extraction version rebuilds in staging; search reads the old generation whole until the swap;

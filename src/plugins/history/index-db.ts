@@ -77,7 +77,7 @@ create virtual table if not exists docs_fts${s} using fts5(text, content='', con
  * Finding (g): pi-durable mints ids before it commits, so an entry can commit after one with a larger id and the id
  * cursor passes it. Every K catch-ups, and always on the swap and at the end of `buildAll`, the same transaction sweeps
  * the source for entries with commit_seq above the watermark and id up to the cursor, inserts them OR IGNORE, and moves
- * the watermark (kept in the cursor row) to the source's max(commit_seq). Proven in `tla/HistoryIndex.tla`.
+ * the watermark (kept in the cursor row) to the source's max(commit_seq). Proven in `docs/formal/history/HistoryIndex.tla`.
  */
 export class HistoryIndex {
 	readonly db: DatabaseSync;

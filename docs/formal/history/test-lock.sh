@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ORA-TLC-LOCK self-test for tla/check.sh. Runs on ora in seconds and never starts TLC:
+# ORA-TLC-LOCK self-test for docs/formal/history/check.sh. Runs on ora in seconds and never starts TLC:
 # JAVA is replaced by a stub that only records its start, so a bug cannot launch a real model run.
 # (a) both slots busy, TLC_LOCK_WAIT=3 -> rc=75, java not started;
 # (b) not ora (hostname shim / missing lock dir) -> rc=2, java not started;
