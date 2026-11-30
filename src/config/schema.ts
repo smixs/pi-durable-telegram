@@ -15,6 +15,16 @@ export type Config = {
 	readonly authFile: string;
 	readonly instructionsPath: string;
 	readonly deepgramApiKey: string | undefined;
+	/** `DEEPGRAM_MODEL`, default nova-3. */
+	readonly deepgramModel: string | undefined;
+	/** `OPENAI_STT_API_KEY`: OpenAI transcription first, Deepgram (if set) as the fallback. */
+	readonly openaiSttApiKey: string | undefined;
+	/** `OPENAI_STT_API_KEY_FILE`: a file holding that key, read at start; the variable wins when both are set. */
+	readonly openaiSttKeyFile: string | undefined;
+	/** `OPENAI_STT_MODEL`, default gpt-transcribe. */
+	readonly openaiSttModel: string | undefined;
+	/** `PI_STT_LANGUAGE`: a language hint such as `ru`; unset detects it. */
+	readonly sttLanguage: string | undefined;
 	readonly telegramApiRoot: string;
 	/** `auto`: answers as rich messages with buttons and native drafts; `never`: HTML messages only. */
 	readonly telegramRich: "auto" | "never";
@@ -79,6 +89,13 @@ export function parseConfig(env: Env, defaults: ConfigDefaults = { cwd: process.
 	const authFile = authFileFromEnv(env, defaults);
 	const instructionsPath = resolvePath(nonEmpty(env.PI_INSTRUCTIONS) ?? join(workdir, "AGENTS.md"), workdir);
 	const deepgramApiKey = parseOptionalSecret("DEEPGRAM_API_KEY", env.DEEPGRAM_API_KEY, out);
+	const deepgramModel = nonEmpty(env.DEEPGRAM_MODEL);
+	const openaiSttApiKey = parseOptionalSecret("OPENAI_STT_API_KEY", env.OPENAI_STT_API_KEY, out);
+	const keyFile = nonEmpty(env.OPENAI_STT_API_KEY_FILE);
+	const openaiSttKeyFile =
+		keyFile === undefined ? undefined : resolvePath(expandHome(keyFile, defaults.home), defaults.cwd);
+	const openaiSttModel = nonEmpty(env.OPENAI_STT_MODEL);
+	const sttLanguage = nonEmpty(env.PI_STT_LANGUAGE);
 	const telegramApiRoot = parseApiRoot(env.TELEGRAM_API_ROOT, out);
 	const telegramRich = parseEnum("TELEGRAM_RICH", env.TELEGRAM_RICH, ["auto", "never"] as const, "auto", out);
 	const logLevel = parseEnum("PI_LOG_LEVEL", env.PI_LOG_LEVEL, LOG_LEVELS, "info", out);
@@ -96,6 +113,11 @@ export function parseConfig(env: Env, defaults: ConfigDefaults = { cwd: process.
 		authFile,
 		instructionsPath,
 		deepgramApiKey,
+		deepgramModel,
+		openaiSttApiKey,
+		openaiSttKeyFile,
+		openaiSttModel,
+		sttLanguage,
 		telegramApiRoot,
 		telegramRich,
 		logLevel,
@@ -111,6 +133,10 @@ export function parseList(value: string | undefined): string[] {
 
 function homeOf(env: Env): string {
 	return nonEmpty(env.HOME) ?? process.cwd();
+}
+
+function expandHome(path: string, home: string): string {
+	return path === "~" || path.startsWith("~/") ? join(home, path.slice(2)) : path;
 }
 
 function nonEmpty(value: string | undefined): string | undefined {

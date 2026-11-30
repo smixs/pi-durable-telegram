@@ -37,10 +37,14 @@ edited about once per second) and is then sent as a rich message.
   message, and buttons keep working after a restart (old ones may just stay unmarked).
 - **Steering.** Messages sent while the agent works are stored durably and join the current run at its next boundary, including tool rounds. Inputs that share an answer produce one Telegram reply.
 - **Commands.** `/new`, `/stop`, `/compact`, `/status`, `/help`. `/new` drops what was still waiting for an answer
-  and says so: its reply names the stopped run and the first words of each dropped message.
+  and says so: its reply names the stopped run and the first words of each dropped message. `/stop` stops only the
+  request in progress: messages sent while it worked, queued or already steered into the stopped run, are answered
+  after it (a steered one is submitted again; the stopped run's own message is not).
 - **Anything you send reaches the agent.** Photos, documents, videos, animations and stickers (up to 20 MB, the Bot
   API limit) are saved to `<workdir>/inbox/YYYY-MM-DD/`; the agent gets the path and decides what to do with the
-  file (it can look at images with `read`). A file that is too big or fails to download is still reported to the
+  file (it can look at images with `read`; one larger than the model takes, in bytes or pixels, is fitted with
+  pi-durable's Photon processor and a downscaled copy is attached, while the file stays as it is; images in any other
+  tool result, such as an MCP tool's, are fitted before they are stored). A file that is too big or fails to download is still reported to the
   agent with its name, size and the reason. A location, contact, poll or any other message without text or a file
   arrives as its own fields. The agent sends files back with the `telegram_send_file` tool (up to 50 MB).
 - **Voice.** Voice messages, audio and video notes are transcribed with [Deepgram](https://deepgram.com) (`nova-3`,

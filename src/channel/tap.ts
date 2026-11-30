@@ -1,9 +1,10 @@
 import { BACKGROUND_CONTEXT as BG } from "@earendil-works/chord/context";
-import type { Conversation } from "@earendil-works/pi-durable";
+import type { Conversation, TaskId } from "@earendil-works/pi-durable";
 import type { CallbackQuery } from "grammy/types";
 import { contextLine, markChosen } from "../format/rich.ts";
 import { telegramErrorSummary } from "../telegram/errors.ts";
-import { Buttons, rememberButtons } from "./docs.ts";
+import { APPROVAL_KEY, ApprovalDecision, parseApprovalData } from "./approval.ts";
+import { Buttons, ChatInfo, rememberButtons } from "./docs.ts";
 import { admit } from "./intake.ts";
 import type { ChannelRuntime } from "./scope.ts";
 
@@ -24,6 +25,8 @@ export async function handleTap(rt: ChannelRuntime, query: CallbackQuery): Promi
 	if (query.data === undefined || message === undefined) return;
 	const chatId = message.chat.id;
 	const messageId = message.message_id;
+	const approval = parseApprovalData(query.data);
+	if (approval !== undefined) return approvalTap(rt, approval, chatId, messageId);
 	const conversation = await rt.directory.get(chatId, BG);
 	const sent = (await rt.harness.snapshot(Buttons, conversation.id, BG))?.messages[String(messageId)];
 	const context = contextLine(sent ?? ("text" in message ? (message.text ?? "") : ""), CONTEXT_CHARS);
@@ -33,6 +36,27 @@ export async function handleTap(rt: ChannelRuntime, query: CallbackQuery): Promi
 	rt.log.info(result === "admitted" ? "tap_admitted" : "update_duplicate", { chat: chatId, message: messageId });
 	if (result === "admitted" && sent !== undefined)
 		rt.track(markChoice(rt, conversation, { chatId, messageId, sent, data: query.data }));
+}
+
+/**
+ * A gate's button wakes the parked `ask_approval` call; the call itself marks the message, and nothing is admitted.
+ * Only a gate of this chat counts: the call's conversation (the chat's own or a helper's) must belong to it.
+ */
+async function approvalTap(
+	rt: ChannelRuntime,
+	approval: { taskId: TaskId; allow: boolean },
+	chatId: number,
+	messageId: number,
+): Promise<void> {
+	const task = await rt.harness.getTask(approval.taskId, BG);
+	const owner = task === undefined ? undefined : await rt.harness.snapshot(ChatInfo, task.conversationId, BG);
+	if (owner?.chatId !== chatId) {
+		rt.log.warn("approval_tap_foreign", { chat: chatId, message: messageId });
+		return;
+	}
+	const value = { allow: approval.allow };
+	const result = await rt.harness.signal(approval.taskId, ApprovalDecision, APPROVAL_KEY, value, BG);
+	rt.log.info("approval_tap", { chat: chatId, message: messageId, result });
 }
 
 /** Mark the tapped button and disable the other choices of its row; failures are logged, never thrown. */

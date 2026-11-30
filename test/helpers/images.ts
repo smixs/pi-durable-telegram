@@ -18,14 +18,18 @@ function chunk(type: string, data: Uint8Array): Buffer {
 	return Buffer.concat([head, data, crc]);
 }
 
-/** A valid PNG of the given size (grayscale, all black). */
-export function pngBytes(width: number, height: number): Buffer {
+/**
+ * A PNG of the given size (grayscale, all black). Above 2000 px its pixel data is left out, so it only probes, unless
+ * `decodable` asks for the real rows.
+ */
+export function pngBytes(width: number, height: number, decodable = false): Buffer {
 	const ihdr = Buffer.alloc(13);
 	ihdr.writeUInt32BE(width, 0);
 	ihdr.writeUInt32BE(height, 4);
 	ihdr[8] = 8;
 	ihdr[9] = 0;
-	const rows = height <= 2000 && width <= 2000 ? Buffer.alloc((width + 1) * height) : Buffer.alloc(1);
+	const full = decodable || (height <= 2000 && width <= 2000);
+	const rows = full ? Buffer.alloc((width + 1) * height) : Buffer.alloc(1);
 	return Buffer.concat([
 		Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
 		chunk("IHDR", ihdr),

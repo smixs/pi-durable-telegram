@@ -8,3 +8,5 @@ coverage/
 *.sqlite-*
 *.log
 .DS_Store
+.scratch/
+.claude/

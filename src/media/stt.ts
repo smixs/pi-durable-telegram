@@ -20,7 +20,7 @@ export interface Stt {
 export function sttFailureText(kind: SttErrorKind): string {
 	switch (kind) {
 		case "auth":
-			return "the speech service rejected the API key (DEEPGRAM_API_KEY).";
+			return "the speech service rejected the API key (OPENAI_STT_API_KEY or DEEPGRAM_API_KEY).";
 		case "quota":
 			return "the speech service quota or rate limit is exhausted.";
 		case "bad_audio":

@@ -160,20 +160,62 @@ export function hasCallbackButtons(markdown: string): boolean {
 /**
  * The text with the first callback button whose data is `data` shown as chosen and its choices disabled; undefined
  * when no callback button carries that data. A button inside a `<tg-button-row>` disables only its own row, so the
- * other questions of the message stay answerable; a button outside any row disables every callback button. When two
- * rows carry the same data, the first one is chosen.
+ * other questions of the message stay answerable. A button outside any row disables its group: the consecutive lines
+ * with callback buttons around it (blank lines ignored, prose and rows end the group). When two buttons carry the same
+ * data, the first one is chosen.
  */
 export function markChosen(markdown: string, data: string): string | undefined {
 	const tapped = [...markdown.matchAll(BUTTON)].find(
 		(match) => CALLBACK.test(match[1] ?? "") && decodeEntities(DATA_ATTR.exec(match[1] ?? "")?.[2] ?? "") === data,
 	);
 	if (tapped === undefined) return undefined;
-	const row = [...markdown.matchAll(ROW)].find(
-		(match) => match.index <= tapped.index && tapped.index < match.index + match[0].length,
-	);
-	if (row === undefined) return disableChoices(markdown, data);
-	const end = row.index + row[0].length;
-	return markdown.slice(0, row.index) + disableChoices(row[0], data) + markdown.slice(end);
+	const rows = [...markdown.matchAll(ROW)];
+	const row = rows.find((match) => match.index <= tapped.index && tapped.index < match.index + match[0].length);
+	const [start, end] =
+		row === undefined ? looseChoiceRange(markdown, tapped, rows) : [row.index, row.index + row[0].length];
+	return markdown.slice(0, start) + disableChoices(markdown.slice(start, end), data) + markdown.slice(end);
+}
+
+/** The group of button lines around a tapped button outside any row; offsets keep the original line endings. */
+function looseChoiceRange(
+	markdown: string,
+	tapped: RegExpExecArray,
+	rows: readonly RegExpExecArray[],
+): [number, number] {
+	const start = tapped.index;
+	const end = start + tapped[0].length;
+	if (/[\r\n]/.test(tapped[0])) return [start, end];
+	const [left, right] = betweenRows(markdown, start, rows);
+	const group = buttonGroup(markdown.slice(left, right), start - left);
+	if (group === undefined) return [start, end];
+	const [first, last] = [left + group[0], left + group[1]];
+	return first <= start && last >= end ? [first, last] : [start, end];
+}
+
+/** The consecutive non-blank lines with callback buttons that hold offset `at` of `text`, as [start, end). */
+function buttonGroup(text: string, at: number): [number, number] | undefined {
+	let first: number | undefined;
+	let last = 0;
+	for (const line of text.matchAll(/[^\r\n]+/g)) {
+		if (line[0].trim() === "") continue;
+		if (hasCallbackButtons(line[0])) {
+			first ??= line.index;
+			last = line.index + line[0].length;
+		} else if (line.index > at) break;
+		else first = undefined;
+	}
+	return first === undefined ? undefined : [first, last];
+}
+
+/** The span between the explicit rows around `at`: the end of the row before it and the start of the row after it. */
+function betweenRows(markdown: string, at: number, rows: readonly RegExpExecArray[]): [number, number] {
+	let left = 0;
+	for (const row of rows) {
+		const rowEnd = row.index + row[0].length;
+		if (rowEnd > at) return [left, row.index];
+		left = rowEnd;
+	}
+	return [left, markdown.length];
 }
 
 /** Every callback button of `text` disabled, the first one whose data is `data` marked ✅. */

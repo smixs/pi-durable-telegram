@@ -1,4 +1,4 @@
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import {
 	AssistantEntry,
 	type ConversationId,
@@ -16,6 +16,7 @@ import { hasCallbackButtons, shortenButtonsData, splitRich, stripButtons } from 
 import { errorSummary } from "../runtime/log.ts";
 import { classifyTelegramError, isBadRequest, telegramErrorSummary } from "../telegram/errors.ts";
 import type { TelegramPort } from "../telegram/port.ts";
+import { checkAnswer, quietAnswer } from "./answer-check.ts";
 import { finalReplyText } from "./final-text.ts";
 import { stallsQueue, unansweredText } from "./outcome.ts";
 import { withPlainFallback } from "./preview.ts";
@@ -42,7 +43,14 @@ type Job = { task: Task; runtime: Runtime; context: Context; deps: DeliveryDeps;
  */
 export async function sendPhase(task: Task, runtime: Runtime, context: Context, deps: DeliveryDeps): Promise<void> {
 	const job: Job = { task, runtime, context, deps, port: deps.port() };
-	let state = task.state.checkpoint;
+	let state: SendState | undefined = task.state.checkpoint;
+	state = await checkAnswer(
+		job,
+		state,
+		(id) => answerText(job, id),
+		(next) => save(job, next),
+	);
+	if (state === undefined) return;
 	let chunks = await renderOutcome(job, state);
 	while (state.sent < chunks.length) {
 		const next = await deliverChunk(job, state.sent, chunks[state.sent] as Chunk, state);
@@ -55,12 +63,23 @@ export async function sendPhase(task: Task, runtime: Runtime, context: Context, 
 
 async function renderOutcome(job: Job, state: SendState): Promise<Chunk[]> {
 	const { outcome, preview } = state;
-	if (outcome.kind === "answer")
-		return answerChunks(await answerText(job, outcome.entryId), job.deps.rich === true, state.htmlFrom);
+	if (outcome.kind === "answer") return renderAnswer(job, state, outcome.entryId);
 	if (outcome.kind === "shared") return preview === undefined ? [] : [plainChunk(SHARED_TEXT)];
 	const text = unansweredText(outcome.reason, outcome.detail, job.deps.model);
 	if (text !== undefined) return [plainChunk(text)];
 	return outcome.reason === "aborted" && preview !== undefined ? [plainChunk(STOPPED_TEXT)] : [];
+}
+
+/** The answer's chunks; none when a `keepQuiet` hook keeps it unsent. Rich mode applies `prepareAnswer` hooks. */
+async function renderAnswer(job: Job, state: SendState, entryId: number): Promise<Chunk[]> {
+	const text = await answerText(job, entryId);
+	if (await quietAnswer(job, state, text)) {
+		job.deps.log.info("quiet_answer_kept", { chat: job.task.input.chatId, entry: entryId });
+		return [];
+	}
+	const rich = job.deps.rich === true;
+	const prepared = rich && job.deps.hooks !== undefined ? job.deps.hooks.prepareAnswer(text) : text;
+	return answerChunks(prepared, rich, state.htmlFrom);
 }
 
 async function answerText(job: Job, entryId: number): Promise<string> {
@@ -71,7 +90,8 @@ async function answerText(job: Job, entryId: number): Promise<string> {
 /** Rich messages up to `htmlFrom`, Telegram HTML from there on (buttons as labels); HTML only without rich mode. */
 function answerChunks(text: string, rich: boolean, htmlFrom: number | undefined): Chunk[] {
 	if (!rich) return splitForTelegram(text);
-	const parts = splitRich(shortenButtonsData(text));
+	// A line `===PART===` (from a `prepareAnswer` hook or the agent) starts a new message.
+	const parts = text.split(/\n*^===PART===$\n*/m).flatMap((piece) => splitRich(shortenButtonsData(piece)));
 	const from = Math.min(htmlFrom ?? parts.length, parts.length);
 	const html = splitForTelegram(stripButtons(parts.slice(from).join("\n\n")));
 	return [...parts.slice(0, from).map((markdown) => ({ rich: markdown, html: "", plain: markdown })), ...html];

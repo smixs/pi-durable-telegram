@@ -90,8 +90,9 @@ away.
 
 ## Helpers: `helpers`
 
-Gives the agent a `helper` tool: it hands a self-contained task to a helper agent and gets the helper's final answer
-back as the tool result. A helper has the same tools as the main agent (bash, files, `telegram_send_file`, search,
+The `helper` tool starts a self-contained task in the background and returns its ID immediately. Each outcome wakes
+the calling conversation with a new input, such as `[helper h42 done] <answer>`. Failures use `error` and cancellations
+use `interrupted`. A helper has the same tools as the main agent (bash, files, `telegram_send_file`, search,
 MCP, reminders), except `helper` itself, so helpers cannot start helpers. A helper does not see the chat: the task
 text is all it knows. Several helper calls in one answer run at the same time.
 
@@ -102,9 +103,10 @@ text is all it knows. Several helper calls in one answer run at the same time.
 | `PI_HELPERS_MAX` | 4 | helper calls running at once per chat; a call over the limit comes back to the model as an error asking it to wait for the running ones |
 
 - A bad `PI_HELPER_MODEL` or `PI_HELPER_THINKING` is reported as a plugin problem; helpers then use the main model.
-- `/stop` and the stop button of a draft stop the helpers together with the answer.
+- Helpers keep working after `/stop` or a draft stop button ends the current turn.
 - After a restart a running helper goes on in the same helper conversation, and its task is not sent to it again.
-  The limit is counted in memory per running service.
+  While its helper works, the helper task sleeps on pi-durable's `SubmissionSettled` signal: it holds no worker and
+  needs no waiter after a restart.
 - Helper spend is in the "All chats" line of `/status`, not in "This chat".
 
 ## Reminders: `reminders`
@@ -130,6 +132,24 @@ with ids and next times) and `cancel` (by id). When a reminder comes due, the ag
   (the log says `reminder … dropped`). The service always starts. The same happens to a reminder of a user taken off
   `TELEGRAM_ALLOWED_USER_IDS`: it never wakes the agent or reaches that chat again.
 - There is no separate task list: ask the agent to keep lists in files in the working directory.
+
+## Approval by button: `approval`
+
+Gives the agent an `ask_approval` tool for a risky step (deleting data, spending money, writing to people,
+deploying): it sends the question with two buttons, `Approve` and `Deny` by default (the agent may name them), and
+waits. The wait is a durable park: no worker is held, and it survives restarts. The tool answers the agent with
+`approved`, `denied`, `expired` or the owner's typed reply; the question then shows how it ended and loses its
+buttons.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `PI_APPROVAL_TIMEOUT_MINUTES` | 60 | minutes without an answer before the tool reports `expired` |
+
+- A message typed while the question waits answers it with its text (`no tap: the owner wrote instead: «…»`), and the
+  message itself also reaches the agent right after, so nothing is lost. Commands such as `/status` do not answer it.
+- `/stop` while the question waits cancels it; the question is marked stopped.
+- With `TELEGRAM_RICH=never` there are no buttons: the question asks for a typed reply, which answers it as above.
+- A button only works in the chat its question was sent to. Turning the plugin off leaves a waiting question to expire.
 
 ## Write your own
 
@@ -166,6 +186,8 @@ The context:
 | `cancelReminder(conversationId, id, context)` | end the core task of a reminder, including a durable sleep; used by the built-in reminders plugin |
 | `problem(text)` | report a part that failed while the rest works (one chat line, listed in `/status`) |
 | `onClose(fn)` | run `fn` at shutdown, for example to stop a child process |
+| `channel(hooks)` | register channel hooks: your own rules for answers in Telegram, see [channel hooks](hooks.md) |
+| `telegram` | the channel's Telegram port and rich mode, used by the built-in approval plugin |
 
 Rules:
 
@@ -200,8 +222,8 @@ dependencies.
   service still starts. The log has `plugin_problem` with the reason, each allowed user gets one short chat line after
   start, and `/status` lists it under problems.
 - If you remove a plugin, or it breaks, while one of its tool calls is unfinished, the model gets that call back as an
-  error ("was interrupted") after the restart and the answer continues. A running helper stops with it. Startup is
-  never blocked by it.
+  error ("was interrupted") after the restart and the answer continues. A background helper whose plugin was disabled
+  reports an interruption to the calling conversation. Startup is never blocked by unfinished plugin work.
 
 ---
 

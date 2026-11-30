@@ -1,14 +1,20 @@
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT as BG } from "@earendil-works/chord/context";
 import type { AuthContext, MutableModels } from "@earendil-works/pi-ai";
 import { type ConversationId, createRegistry, Harness } from "@earendil-works/pi-durable";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
+import { createFitImagesExtension } from "@earendil-works/pi-durable/images/fit";
+import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
+import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
 import { FileCredentialStore } from "../auth/credential-store.ts";
 import { createTelegramChannel, type TelegramChannel } from "../channel/create.ts";
+import { ChannelHookSet } from "../channel/hooks.ts";
 import type { Config } from "../config/schema.ts";
-import { createDeepgramStt } from "../media/deepgram.ts";
+import { createDeepgramStt, deepgramEndpoint } from "../media/deepgram.ts";
+import { createOpenAiStt, withFallback } from "../media/openai-stt.ts";
 import type { Stt } from "../media/stt.ts";
 import { type LoadedPlugins, loadPlugins } from "../plugins/load.ts";
 import { cancelReminderTask } from "../plugins/reminders/task.ts";
@@ -64,7 +70,9 @@ export async function openAgent(config: Config, deps: OpenAgentDeps = {}): Promi
 	if ((await models.checkAuth(config.provider)) === undefined) {
 		throw new StartupError(`not logged in: run \`pi-durable-telegram login ${config.provider}\``, 4);
 	}
+	const hooks = new ChannelHookSet();
 	const channel = createTelegramChannel({
+		hooks,
 		botToken: config.botToken,
 		allowedUserIds: config.allowedUserIds,
 		workdir: config.workdir,
@@ -84,9 +92,16 @@ export async function openAgent(config: Config, deps: OpenAgentDeps = {}): Promi
 		}),
 	});
 	const registry = createRegistry();
-	registry.install(createWorkspaceTools({ env: buildSafeEnv(deps.shellEnv ?? process.env) }));
+	const images = await imageProcessor(log);
+	registry.install(createWorkspaceTools({ env: buildSafeEnv(deps.shellEnv ?? process.env), ...optional({ images }) }));
+	// Images in any tool result (MCP tools, plugins) are fitted to the model before they are stored.
+	if (images !== undefined) registry.install(createFitImagesExtension(images));
 	registry.install(
-		createPromptExtension({ instructionsPath: config.instructionsPath, rich: config.telegramRich === "auto" }),
+		createPromptExtension({
+			instructionsPath: config.instructionsPath,
+			rich: config.telegramRich === "auto",
+			choicesGuide: () => hooks.choicesGuide(),
+		}),
 	);
 	registry.install(createEmptyAnswerExtension());
 	registry.install(channel.extension);
@@ -96,6 +111,7 @@ export async function openAgent(config: Config, deps: OpenAgentDeps = {}): Promi
 	const env = deps.pluginEnv ?? process.env;
 	let harness: Harness;
 	const base = {
+		telegram: { port: () => channel.port, rich: channel.rich },
 		cancelReminder: (conversationId: ConversationId, id: string, context: Context) =>
 			cancelReminderTask(harness, conversationId, id, context),
 		env,
@@ -104,6 +120,7 @@ export async function openAgent(config: Config, deps: OpenAgentDeps = {}): Promi
 		log,
 		models,
 		now: deps.now ?? Date.now,
+		channel: (registered: Parameters<ChannelHookSet["register"]>[0]) => hooks.register(registered),
 	};
 	const plugins = await loadPlugins(config.plugins, base, taken, (extension) => registry.install(extension));
 	const database = join(config.dataDir, DATABASE_FILE);
@@ -129,6 +146,16 @@ export async function openAgent(config: Config, deps: OpenAgentDeps = {}): Promi
 	return { harness, models, channel, config, plugins };
 }
 
+/** pi-durable's Photon image processor (WebAssembly, in a worker thread), or undefined when it cannot load. */
+async function imageProcessor(log: Logger): Promise<ImageProcessor | undefined> {
+	try {
+		return await createNodePhotonImages();
+	} catch (error) {
+		log.warn("image_processor_unavailable", { error: errorSummary(error) });
+		return undefined;
+	}
+}
+
 function optional<T extends Record<string, unknown>>(values: T): Partial<T> {
 	return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined)) as Partial<T>;
 }
@@ -139,7 +166,28 @@ async function defaultModels(config: Config, authContext: AuthContext | undefine
 }
 
 function sttFor(config: Config): Stt | undefined {
-	return config.deepgramApiKey === undefined ? undefined : createDeepgramStt(config.deepgramApiKey);
+	const deepgram =
+		config.deepgramApiKey === undefined
+			? undefined
+			: createDeepgramStt(config.deepgramApiKey, fetch, deepgramEndpoint(config.deepgramModel));
+	const openaiKey = config.openaiSttApiKey ?? readKeyFile(config.openaiSttKeyFile);
+	if (openaiKey === undefined) return deepgram;
+	const openai = createOpenAiStt(openaiKey, {
+		...(config.openaiSttModel === undefined ? {} : { model: config.openaiSttModel }),
+		...(config.sttLanguage === undefined ? {} : { language: config.sttLanguage }),
+	});
+	return withFallback(openai, deepgram);
+}
+
+/** A key file's trimmed content, or undefined when it is unset, missing or empty. */
+function readKeyFile(path: string | undefined): string | undefined {
+	if (path === undefined) return undefined;
+	try {
+		const key = readFileSync(path, "utf8").trim();
+		return key === "" ? undefined : key;
+	} catch {
+		return undefined;
+	}
 }
 
 /** Refuse to run when unfinished tasks have no registered definition: they would stay blocked forever. */

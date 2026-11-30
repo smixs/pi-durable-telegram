@@ -274,7 +274,10 @@ test("T-stt-errors: without a transcript the audio is saved as a file and the mo
 	plain.port.files.set("v", new Uint8Array([1]));
 	await plain.t.agent.channel.handleUpdate(voiceUpdate(CHAT, 13, "v", 1));
 	await waitFor(() => plain.port.textsIn(CHAT).includes("saved"));
-	assert.match(plainSeen, /13-voice\.ogg .*\nNo transcript: speech-to-text is not configured \(DEEPGRAM_API_KEY\)\.$/);
+	assert.match(
+		plainSeen,
+		/13-voice\.ogg .*\nNo transcript: speech-to-text is not configured \(OPENAI_STT_API_KEY or DEEPGRAM_API_KEY\)\.$/,
+	);
 });
 
 test("T-fatal-poison: a poisoned session is fatal for the service", async () => {

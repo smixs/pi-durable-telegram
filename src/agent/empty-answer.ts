@@ -22,7 +22,7 @@ export function createEmptyAnswerExtension(): Extension {
 					if (nudged.has(key)) return undefined;
 					nudged.add(key);
 					if (nudged.size > MAX_REMEMBERED) nudged.delete(nudged.values().next().value as string);
-					return { continue: EMPTY_NUDGE };
+					return { kind: "continue", continue: EMPTY_NUDGE };
 				},
 			}),
 		],

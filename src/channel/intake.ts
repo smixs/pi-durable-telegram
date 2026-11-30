@@ -1,7 +1,8 @@
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { Conversation, ConversationId, Harness, Tx } from "@earendil-works/pi-durable";
 import type { DeliverTask } from "../delivery/task.ts";
 import type { DeliverInput } from "../delivery/types.ts";
+import { answerPendingWithText } from "./approval.ts";
 import { INTAKE_RING_SIZE, Intake, pushRing, updateMarker } from "./docs.ts";
 
 /**
@@ -50,10 +51,13 @@ export function admit(
 	context: Context,
 	updateId?: number,
 ): Promise<"admitted" | "duplicate"> {
-	return conversation.commit(
-		async (tx) => ((await admitIn(tx, conversation.id, deliver, input, updateId)) ? "admitted" : "duplicate"),
-		context,
-	);
+	return conversation.commit(async (tx) => {
+		if ((await tx.doc(Intake, conversation.id)).keys.includes(input.requestId)) return "duplicate";
+		// A typed message also answers a gate (`ask_approval`) waiting in this chat; it is still answered after it.
+		// Signals read tables, so they go before the delivery task is created.
+		await answerPendingWithText(tx, conversation.id, input.content);
+		return (await admitIn(tx, conversation.id, deliver, input, updateId)) ? "admitted" : "duplicate";
+	}, context);
 }
 
 /** The body of `admit` inside a caller's commit; false when `input.requestId` was already admitted. */

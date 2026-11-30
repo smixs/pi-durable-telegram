@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { BACKGROUND_CONTEXT as BG } from "@earendil-works/chord/context";
 import { type FauxProviderHandle, fauxAssistantMessage, type Message } from "@earendil-works/pi-ai";
+import { probeImage } from "../../src/agent/tools/image-probe.ts";
 import { ChatMap } from "../../src/channel/docs.ts";
 import { CHAT, newFaux, startTestAgent, type TestAgent, tempDir } from "../helpers/agent.ts";
 import { waitFor } from "../helpers/env.ts";
@@ -87,6 +88,32 @@ test("T-image-validate: an oversized image is a model-readable error, not an att
 	assert.deepEqual(seen[0]?.images, []);
 	assert.equal(seen[1]?.isError, false);
 	assert.match(seen[1]?.text ?? "", /plain notes/);
+});
+
+test("T-image-fit: an oversized but decodable image is fitted to the model's limits and attached", async () => {
+	const faux = newFaux();
+	const seen: Seen[] = [];
+	const sizes: { width: number; height: number }[] = [];
+	faux.setResponses([
+		toolCall("read", { path: "wide.png" }),
+		(context) => {
+			seen.push(inspect(context.messages));
+			const image = lastToolResult(context.messages)?.content.find((part) => part.type === "image");
+			if (image?.type === "image") {
+				const probe = probeImage(Buffer.from(image.data, "base64"));
+				sizes.push({ width: probe?.width ?? 0, height: probe?.height ?? 0 });
+			}
+			return fauxAssistantMessage("a thin line");
+		},
+	]);
+	const { t, port, work } = await setup(faux);
+	await writeFile(join(work, "wide.png"), pngBytes(9000, 10, true));
+	await t.agent.channel.handleUpdate(textUpdate(CHAT, 1, "look"));
+	await waitFor(() => port.textsIn(CHAT).includes("a thin line"), { timeoutMs: 20_000 });
+	assert.equal(seen[0]?.isError, false);
+	assert.match(seen[0]?.text ?? "", /wide\.png \(9000x10\) is larger than the model takes; a fitted copy is attached/);
+	assert.equal(seen[0]?.images.length, 1);
+	assert.ok((sizes[0]?.width ?? 9000) <= 2000, `fitted width ${sizes[0]?.width}`);
 });
 
 test("T-send-file-limits: missing, directory and oversized files are tool errors; images go as photos", async () => {

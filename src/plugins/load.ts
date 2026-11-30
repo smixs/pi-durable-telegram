@@ -2,10 +2,12 @@ import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { MutableModels } from "@earendil-works/pi-ai";
 import type { ConversationId, Extension } from "@earendil-works/pi-durable";
+import type { ChannelHooks } from "../channel/hooks.ts";
 import { errorSummary, type Logger } from "../runtime/log.ts";
+import type { TelegramPort } from "../telegram/port.ts";
 
 export type PluginContext = {
 	/** The environment as read from the env file, secrets included. */
@@ -17,12 +19,16 @@ export type PluginContext = {
 	readonly models: MutableModels;
 	/** The harness clock. */
 	readonly now: () => number;
+	/** The channel's Telegram transport, and whether answers are rich messages (buttons) or HTML. */
+	readonly telegram: { readonly port: () => TelegramPort; readonly rich: boolean };
 	/** Cancel the core task of this chat's reminder, including a durable sleep. */
 	readonly cancelReminder: (conversationId: ConversationId, id: string, context: Context) => Promise<void>;
 	/** A part of the plugin failed while the rest works: logged, told once in chat, listed in /status. */
 	readonly problem: (text: string) => void;
 	/** Runs at shutdown, after the harness has closed. */
 	readonly onClose: (close: () => unknown) => void;
+	/** Register channel hooks: the owner's rules for answers in Telegram (see `ChannelHooks`). */
+	readonly channel: (hooks: ChannelHooks) => void;
 };
 export type Plugin = (ctx: PluginContext) => Extension | Promise<Extension>;
 export type PluginProblem = { readonly plugin: string; readonly reason: string };
@@ -31,7 +37,9 @@ export type LoadedPlugins = {
 	readonly report: PluginReport;
 	close(): Promise<void>;
 };
-type Base = Omit<PluginContext, "problem" | "onClose">;
+type Base = Omit<PluginContext, "problem" | "onClose" | "channel"> & {
+	readonly channel?: (hooks: ChannelHooks) => void;
+};
 
 const BUILTIN: Record<string, () => Promise<{ default: unknown }>> = {
 	search: () => import("./search.ts"),
@@ -39,6 +47,8 @@ const BUILTIN: Record<string, () => Promise<{ default: unknown }>> = {
 	skills: () => import("./skills.ts"),
 	helpers: () => import("./helpers.ts"),
 	reminders: () => import("./reminders/index.ts"),
+	history: () => import("./history/index.ts"),
+	approval: () => import("./approval.ts"),
 };
 const LOAD_MS = 60_000;
 const LATE = `did not finish loading in ${LOAD_MS / 1000} s`;
@@ -79,7 +89,12 @@ export async function loadPlugins(
 			base.log.warn("plugin_problem", { plugin, reason });
 		};
 		try {
-			const ctx = { ...base, problem, onClose: (fn: () => unknown) => closers.push(fn) };
+			const channel = (hooks: ChannelHooks) => {
+				if (base.channel === undefined) throw new Error("channel hooks are not available here");
+				base.channel(hooks);
+				base.log.info("channel_hooks", { plugin, hooks: Object.keys(hooks) });
+			};
+			const ctx = { ...base, problem, onClose: (fn: () => unknown) => closers.push(fn), channel };
 			const extension = await withTimeout(loadOne(plugin, ctx), LOAD_MS, LATE);
 			const names = claim(extension, taken);
 			install(extension); // pi-durable's own checks: section key format, duplicates within the extension

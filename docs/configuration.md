@@ -16,10 +16,17 @@ variables win over the file). Invalid values stop the daemon at start with one l
 | `PI_INSTRUCTIONS` | no | `<PI_WORKDIR>/AGENTS.md` | Project instructions added to the system prompt; re-read when the file changes |
 | `PI_CONTEXT_CAP` | no | model window | Compact the context once it grows past this many tokens (in the background from three quarters of it) |
 | `DEEPGRAM_API_KEY` | no | | Enables voice transcription |
+| `DEEPGRAM_MODEL` | no | `nova-3` | Deepgram model; `nova-2` keeps words that nova-3 masks |
+| `OPENAI_STT_API_KEY` | no | | OpenAI transcription first, Deepgram (when set) as the fallback |
+| `OPENAI_STT_API_KEY_FILE` | no | | A file that holds that key, read at start (the variable wins) |
+| `OPENAI_STT_MODEL` | no | `gpt-transcribe` | OpenAI transcription model |
+| `PI_STT_LANGUAGE` | no | detect | Language hint for OpenAI transcription, such as `ru` |
+| `PI_HISTORY_OWNER` | no | `owner` | Name the history plugin shows for your own messages |
+| `PI_APPROVAL_TIMEOUT_MINUTES` | no | `60` | How long `ask_approval` waits for a tap before it answers `expired` |
 | `TELEGRAM_API_ROOT` | no | `https://api.telegram.org` | Bot API server (for a local Bot API server) |
 | `TELEGRAM_RICH` | no | `auto` | `auto`: answers are rich messages (tables, task lists, folds, buttons) streamed as native drafts with a stop button; `never`: Telegram HTML messages streamed by editing one message |
 | `PI_LOG_LEVEL` | no | `info` | `debug`, `info`, `warn` or `error` |
-| `PI_PLUGINS` | no | none | Comma-separated plugins to load: `search`, `mcp`, `skills`, `helpers`, `reminders`, a path (absolute, `~` or relative to `PI_WORKDIR`) or an npm package installed in `<PI_DATA_DIR>/plugins`; see [plugins](plugins.md) |
+| `PI_PLUGINS` | no | none | Comma-separated plugins to load: `search`, `mcp`, `skills`, `helpers`, `reminders`, `history`, `approval`, a path (absolute, `~` or relative to `PI_WORKDIR`) or an npm package installed in `<PI_DATA_DIR>/plugins`; see [plugins](plugins.md) |
 | `PI_SEARCH_PROVIDER` | no | first key found | `search` plugin: `tavily`, `exa`, `brave` or `parallel` |
 | `TAVILY_API_KEY` | no | | `search` plugin: Tavily key |
 | `EXA_API_KEY` | no | | `search` plugin: Exa key |
@@ -31,6 +38,7 @@ variables win over the file). Invalid values stop the daemon at start with one l
 | `PI_HELPER_MODEL` | no | the main model | `helpers` plugin: `provider/model` helpers run on; another provider needs its own `login` |
 | `PI_HELPER_THINKING` | no | the main level; `off` with `PI_HELPER_MODEL` | `helpers` plugin: thinking level of helpers |
 | `PI_HELPERS_MAX` | no | `4` | `helpers` plugin: helper calls running at once per chat |
+| `PI_APPROVAL_TIMEOUT_MINUTES` | no | `60` | `approval` plugin: minutes an `ask_approval` question waits before it reports `expired` |
 | `PI_TIMEZONE` | no | the server's zone | `reminders` plugin: IANA time zone (`Europe/Berlin`) for reminder times and the date in the prompt |
 
 Example `~/.config/pi-durable-telegram/env`:

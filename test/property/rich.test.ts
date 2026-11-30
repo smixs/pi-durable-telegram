@@ -128,8 +128,8 @@ test("buttons: chosen marking, labels for the HTML fallback, draft frames", () =
 	const loose = `Pick\n\n${button("a")}${button("b")}\n\nAnd\n\n${button("c")}`;
 	assert.equal(
 		markChosen(loose, "c"),
-		`Pick\n\n<tg-button type="disabled">L</tg-button><tg-button type="disabled">L</tg-button>\n\nAnd\n\n<tg-button type="disabled" style="success">✅ L</tg-button>`,
-		"a button outside any row disables every callback button",
+		`Pick\n\n${button("a")}${button("b")}\n\nAnd\n\n<tg-button type="disabled" style="success">✅ L</tg-button>`,
+		"a button outside any row disables only its group of button lines; prose ends a group",
 	);
 	assert.equal(draftMarkdown(""), "<tg-thinking>Thinking…</tg-thinking>");
 	assert.equal(draftMarkdown("Partial <tg-butt"), "Partial");

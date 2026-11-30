@@ -1,4 +1,4 @@
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { Models, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { Extension, Harness, ModelRef } from "@earendil-works/pi-durable";
 import { Bot, GrammyError } from "grammy";
@@ -20,6 +20,7 @@ import { COMMANDS } from "./commands/list.ts";
 import { ConversationDirectory } from "./conversations.ts";
 import { createTelegramExtension } from "./extension.ts";
 import { handleUpdate } from "./handlers.ts";
+import { ChannelHookSet } from "./hooks.ts";
 import type { ChannelRuntime } from "./scope.ts";
 
 export type TelegramChannelOptions = {
@@ -48,11 +49,17 @@ export type TelegramChannelOptions = {
 	readonly previewIntervalMs?: number;
 	/** Pauses between final preview edits while Telegram is unreachable, before a new message is sent instead. */
 	readonly editRetryDelaysMs?: readonly number[];
+	/** The owner's channel hooks; plugins add to the set after the channel exists. Default: an empty set. */
+	readonly hooks?: ChannelHookSet;
 };
 
 export interface TelegramChannel {
 	/** Install in the registry before `Harness.open`: tasks `tg.deliver`, `tg.compact-report`, `tg.remind`; tool `telegram_send_file`. */
 	readonly extension: Extension;
+	/** The Telegram transport the channel sends with (plugins such as `approval` send through it too). */
+	readonly port: TelegramPort;
+	/** Whether answers are rich messages with buttons (`TELEGRAM_RICH=auto`) or HTML. */
+	readonly rich: boolean;
 	/**
 	 * After `Harness.open`: applies the configured agent to existing chats, registers commands, calls
 	 * `harness.resume()` and starts long polling. Resolves once polling runs. Nothing else may start the scheduler first.
@@ -107,7 +114,10 @@ export function createTelegramChannel(options: TelegramChannelOptions): Telegram
 	bot.api.config.use(createRetryTransformer());
 	const port = options.port ?? createGrammyPort({ token: options.botToken, apiRoot, api: bot.api });
 	let harness: Harness | undefined;
+	const hooks = options.hooks ?? new ChannelHookSet();
+	hooks.setWarn((event, fields) => log.warn(event, fields));
 	const deps: DeliveryDeps = {
+		hooks,
 		port: () => port,
 		harness: () => {
 			if (harness === undefined) throw new Error("Telegram channel used before start()");
@@ -130,9 +140,11 @@ export function createTelegramChannel(options: TelegramChannelOptions): Telegram
 		allowed: new Set(options.allowedUserIds),
 		...(options.limits?.uploadBytes === undefined ? {} : { uploadLimit: options.limits.uploadBytes }),
 	});
-	const lifecycle = new Lifecycle({ options, log, onFatal, bot, port, deliver, compactReport });
+	const lifecycle = new Lifecycle({ options, log, onFatal, bot, port, deliver, compactReport, hooks });
 	return {
 		extension,
+		port,
+		rich: options.rich === true,
 		start: async (opened, context, startOptions) => {
 			harness = opened;
 			const plugins = startOptions?.plugins ?? { loaded: [], problems: [] };
@@ -151,6 +163,7 @@ type LifecycleDeps = {
 	port: TelegramPort;
 	deliver: ChannelRuntime["deliver"];
 	compactReport: ChannelRuntime["compactReport"];
+	hooks: ChannelHookSet;
 };
 
 const DRAIN_MS = 5000;
@@ -212,6 +225,7 @@ class Lifecycle {
 			allowed: new Set(options.allowedUserIds),
 			workdir: options.workdir,
 			stt: options.stt,
+			hooks: this.#d.hooks,
 			models: options.models,
 			model: options.model,
 			downloadLimit: options.limits?.downloadBytes ?? DOWNLOAD_LIMIT_BYTES,

@@ -1,4 +1,4 @@
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import {
 	type ConversationId,
 	type EntryId,
@@ -11,7 +11,7 @@ import {
 	type Tx,
 	type UserInput,
 } from "@earendil-works/pi-durable";
-import { DELIVERED_RING_SIZE, Delivered } from "../channel/docs.ts";
+import { DELIVERED_RING_SIZE, Delivered, StopResume } from "../channel/docs.ts";
 import { LiveTracker } from "./live-frame.ts";
 import { trimDetail } from "./outcome.ts";
 import { PreviewStreamer } from "./preview.ts";
@@ -37,8 +37,10 @@ export async function waitPhase(
 		await runtime.commit(() => terminal(), context);
 		return;
 	}
+	const resubmit = task.state.checkpoint.resubmit;
+	const requestId = resubmit === undefined ? task.input.requestId : `${task.input.requestId}:resume:${resubmit}`;
 	const submission = await conversation.submit(
-		{ type: "input", content: task.input.content as UserInput, requestId: task.input.requestId, whenBusy: "steer" },
+		{ type: "input", content: task.input.content as UserInput, requestId, whenBusy: "steer" },
 		context,
 	);
 	if (task.state.checkpoint.submissionId === undefined) {
@@ -73,12 +75,14 @@ async function streamUntilSettled(
 			runtime.commit((_tx, current) => running({ ...waitOf(current), preview: { messageId: id } }), context),
 	});
 	const tracker = new LiveTracker(submission.id);
+	// An owner's `previewText: false` hook: the preview shows progress and tool hints, never unchecked answer text.
+	const showText = deps.hooks?.previewText() !== false;
 	const watch = await runtime.watchDoc(LiveDoc, runtime.conversationId, context);
 	watch?.start(async (call) => {
 		if (call.kind !== "value" || call.retired) return;
 		const frame = tracker.update(call.value);
 		typing.set(frame.mine);
-		if (frame.mine) preview.push(frame);
+		if (frame.mine) preview.push(showText ? frame : { ...frame, text: "" });
 	});
 	try {
 		return await submission.wait(context);
@@ -104,6 +108,17 @@ export function terminal(): Next {
 
 async function decide(tx: Tx, current: Running, settled: SettledSubmissionRecord, runtime: Runtime): Promise<Next> {
 	const wait = waitOf(current);
+	if (settled.status === "unanswered" && settled.reason === "aborted") {
+		// Steered into a run that /stop ended: submit it again (`runStop` records it), keeping the preview.
+		const resume = await tx.doc(StopResume, runtime.conversationId);
+		const at = resume.ids.indexOf(Number(settled.id));
+		if (at >= 0) {
+			resume.ids.splice(at, 1);
+			const again: WaitState = { phase: "wait", resubmit: (wait.resubmit ?? 0) + 1 };
+			if (wait.preview !== undefined) again.preview = wait.preview;
+			return running(again);
+		}
+	}
 	const outcome = await outcomeOf(tx, settled, runtime.conversationId, current.id);
 	const next: SendState = { phase: "send", outcome, sent: 0, messageIds: [] };
 	if (wait.preview !== undefined) next.preview = wait.preview;

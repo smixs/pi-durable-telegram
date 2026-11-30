@@ -100,3 +100,19 @@ export function pushRing(keys: string[], key: string, size: number): boolean {
 	if (keys.length > size) keys.splice(0, keys.length - size);
 	return true;
 }
+
+/**
+ * Submissions a /stop caught after they were steered into the run it stopped: the user did not ask to stop them, so
+ * their delivery submits them again instead of ending silently. A ring; each id leaves when its delivery takes it.
+ */
+export const StopResume = defineDoc<{ ids: number[] }>({
+	kind: "tg.stop-resume",
+	version: 1,
+	checkpointWhen: () => false,
+	scope: "conversation",
+	history: "latest",
+	fork: "initial",
+	initial: () => ({ ids: [] }),
+});
+
+export const STOP_RESUME_RING_SIZE = 200;

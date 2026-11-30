@@ -1,5 +1,6 @@
-import type { JsonValue } from "@earendil-works/chord";
+import type { JsonValue } from "@earendil-works/chord/json";
 import type { Harness, ModelRef } from "@earendil-works/pi-durable";
+import type { ChannelHookSet } from "../channel/hooks.ts";
 import type { FatalHandler } from "../runtime/fatal.ts";
 import type { Logger } from "../runtime/log.ts";
 import type { TelegramPort } from "../telegram/port.ts";
@@ -21,7 +22,8 @@ export type Outcome =
 	| { kind: "unanswered"; reason: string; detail?: string }
 	| { kind: "shared"; entryId: number };
 
-export type WaitState = { phase: "wait"; submissionId?: number; preview?: Preview };
+/** `resubmit`: how many times /stop sent this message back after stopping the run it was steered into. */
+export type WaitState = { phase: "wait"; submissionId?: number; preview?: Preview; resubmit?: number };
 
 export type SendState = {
 	phase: "send";
@@ -40,6 +42,8 @@ export type SendState = {
 	unknown?: boolean;
 	/** Telegram rejected the rich message at this chunk: the rest of the answer goes out as HTML. */
 	htmlFrom?: number;
+	/** The owner's answer check (`checkAnswer` hooks): a pending rewrite request, a rewritten answer, or done. */
+	answerCheck?: { checked?: true; request?: string; retried?: true };
 };
 
 export type DeliverState = WaitState | SendState;
@@ -56,4 +60,6 @@ export type DeliveryDeps = {
 	readonly previewIntervalMs?: number;
 	/** Pauses between final preview edits during a Telegram outage (default `EDIT_RETRY_DELAYS_MS`). */
 	readonly editRetryDelaysMs?: readonly number[];
+	/** The owner's channel hooks: quiet answers, answer checks, answer rewriting, preview text. */
+	readonly hooks?: ChannelHookSet;
 };
