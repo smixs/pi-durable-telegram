@@ -30,3 +30,10 @@ Run `tlc -workers 1 -config docs/formal/BackgroundHelpers.cfg docs/formal/Backgr
 `test/integration/helpers.test.ts` checks the launch and wake path against SQLite and exercises stop, restart, abort and
 provider failure using a fake model and Telegram port. The model treats the database commits as atomic and abstracts
 the transport from input admission to answer delivery.
+
+## History index
+
+`history/HistoryIndex.tla` models the history plugin's search index: one version at a time, the cursor and watermark
+order, and rebuilding without dropping a generation that a running process still reads. `history/check.sh` runs the main
+model and every configuration in `history/mutants/` (each `.cfg` names the invariant it must break on its first line);
+it takes a shared TLC slot lock, which `history/test-lock.sh` exercises with a stub Java.
