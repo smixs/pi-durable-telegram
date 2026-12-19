@@ -78,7 +78,10 @@
   },
   "overrides": {
     "@earendil-works/pi-ai": "1.7.0",
-    "@earendil-works/chord": "1.7.0"
+    "@earendil-works/chord": "1.7.0",
+    "@earendil-works/pi-mcp": {
+      "cross-spawn": "7.1.2"
+    }
   },
   "homepage": "https://github.com/smixs/pi-durable-telegram#readme",
   "bugs": {
