@@ -20,7 +20,12 @@ export type PluginContext = {
 	/** The harness clock. */
 	readonly now: () => number;
 	/** The channel's Telegram transport, and whether answers are rich messages (buttons) or HTML. */
-	readonly telegram: { readonly port: () => TelegramPort; readonly rich: boolean };
+	readonly telegram: {
+		readonly port: () => TelegramPort;
+		readonly rich: boolean;
+		/** True only for a chat that this channel may notify. */
+		readonly canNotify?: (chatId: number) => boolean;
+	};
 	/** Cancel the core task of this chat's reminder, including a durable sleep. */
 	readonly cancelReminder: (conversationId: ConversationId, id: string, context: Context) => Promise<void>;
 	/** A part of the plugin failed while the rest works: logged, told once in chat, listed in /status. */

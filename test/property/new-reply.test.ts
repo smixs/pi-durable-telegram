@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import fc from "fast-check";
-import { NEW_REPLY, newReply, startOf } from "../../src/channel/commands/new.ts";
+import { NEW_REPLY, newReply } from "../../src/channel/commands/new.ts";
+import { startOf } from "../../src/format/withdrawn.ts";
 import { check } from "../helpers/property.ts";
 
 test("P-new-reply: /new names every dropped message by count and shows at most five starts", (t) => {

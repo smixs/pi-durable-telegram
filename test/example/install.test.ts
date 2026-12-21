@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -13,7 +13,9 @@ const repo = fileURLToPath(new URL("../../", import.meta.url));
 const require = createRequire(import.meta.url);
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
-test("INF-18: a packed asset installs all four fixes into a clean npm project", { timeout: 120_000 }, async () => {
+test("a clean tarball installation answers a Telegram turn and applies the pinned runtime patch", {
+	timeout: 120_000,
+}, async () => {
 	const dir = await mkdtemp(join(tmpdir(), "pdt-inf18-install-"));
 	const npm = (args: string[], cwd: string) =>
 		execFileSync("npm", args, { cwd, encoding: "utf8", timeout: 90_000, stdio: "pipe" });
@@ -23,6 +25,8 @@ test("INF-18: a packed asset installs all four fixes into a clean npm project", 
 		const result = (JSON.parse(packed.slice(packed.indexOf("["))) as { filename: string }[])[0];
 		assert.ok(result);
 		npm(["install", join(dir, result.filename), "--no-audit", "--no-fund", "--foreground-scripts"], dir);
+		await copyFile(join(repo, "test/helpers/installed-smoke.mjs"), join(dir, "smoke.mjs"));
+		execFileSync(process.execPath, ["smoke.mjs"], { cwd: dir, timeout: 15_000, stdio: "pipe" });
 		const installed = join(dir, "node_modules/pi-durable-telegram");
 		const read = (path: string) => readFileSync(join(installed, path), "utf8");
 		assert.match(read("dist/delivery/wait-phase.js"), /whenBusy: input\.whenBusy \?\? "steer"/);

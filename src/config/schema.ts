@@ -7,6 +7,7 @@ export type Config = {
 	readonly botToken: string;
 	readonly allowedUserIds: readonly number[];
 	readonly provider: string;
+	readonly fallbackModels?: readonly string[];
 	readonly modelId: string;
 	readonly thinkingLevel: ModelThinkingLevel;
 	readonly workdir: string;
@@ -106,6 +107,7 @@ export function parseConfig(env: Env, defaults: ConfigDefaults = { cwd: process.
 		botToken,
 		allowedUserIds,
 		provider,
+		fallbackModels: parseList(env.PI_FALLBACK_MODELS),
 		modelId,
 		thinkingLevel,
 		workdir,

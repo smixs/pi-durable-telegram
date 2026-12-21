@@ -1,0 +1,179 @@
+{
+  "generation.js": {
+    "before": "b61e397e5cc47ea5e7df189b4c93146d5a4112436f0d109ab58d260bd95daef2",
+    "after": "55da8d815d66de9d5de390609728d08f891d5745ac59bcea57b9b315dfecfefa",
+    "changes": [
+      [
+        "                if (outcome !== undefined && outcome.status !== \"completed\") {\n                    return failModelError(runtime, compactionFailure(outcome), context);\n                }\n",
+        "                if (outcome !== undefined && outcome.status !== \"completed\") {\n                    return failModelError(runtime, compactionFailure(outcome, compacted), context);\n                }\n"
+      ],
+      [
+        "/** Error text for a generation whose blocking compaction ended without completing. */\nfunction compactionFailure(outcome) {\n    switch (outcome.status) {\n",
+        "/** Error text for a generation whose blocking compaction ended without completing. */\nfunction compactionFailure(outcome, taskId) {\n    const mark = taskId === undefined ? \"\" : ` [pi.compaction ${taskId}]`;\n    switch (outcome.status) {\n"
+      ],
+      [
+        "        case \"faulted\":\n            return `Compaction failed: ${outcome.error.message}`;\n        case \"orphaned\":\n",
+        "        case \"faulted\":\n            return `Compaction failed${mark}: ${outcome.error.message}`;\n        case \"orphaned\":\n"
+      ],
+      [
+        "        case \"orphaned\":\n            return `Compaction failed: ${outcome.reason}`;\n        case \"aborted\":\n",
+        "        case \"orphaned\":\n            return `Compaction failed${mark}: ${outcome.reason}`;\n        case \"aborted\":\n"
+      ],
+      [
+        "        case \"aborted\":\n            return \"Compaction was aborted\";\n    }\n",
+        "        case \"aborted\":\n            return `Compaction was aborted${mark}`;\n    }\n"
+      ],
+      [
+        "                const live = await tx.doc(LiveDoc, conversationId);\n                await appendAssistant(tx, conversationId, message);\n",
+        "                const live = await tx.doc(LiveDoc, conversationId);\n                // createCompaction may read an existing task; do so before the assistant entry's table write.\n                const child = await createCompaction(tx, conversationId, { reason: \"overflow\" }, runtime.taskId);\n                await appendAssistant(tx, conversationId, message);\n"
+      ],
+      [
+        "                delete live.generation;\n                const child = await createCompaction(tx, conversationId, { reason: \"overflow\" }, runtime.taskId);\n                const checkpoint = { phase: \"prepare\", attempt, compacted: child, overflow: text };\n",
+        "                delete live.generation;\n                const checkpoint = { phase: \"prepare\", attempt, compacted: child, overflow: text };\n"
+      ],
+      [
+        "import { addTools, agentHooks, sectionExtension }",
+        "import { addTools, AgentDoc, agentHooks, sectionExtension }"
+      ],
+      [
+        "const message = await runtime.models.fetchDeferred(model, handle, {\n",
+        "const message = await runtime.models.fetchDeferred(model, handle, {\n                [Symbol.for(\"pi-durable-telegram.request-origin\")]: { conversation: Number(runtime.conversationId), task: Number(runtime.taskId), kind: \"poll\" },\n"
+      ],
+      [
+        "                live.generation = { attempt };\n                return undefined;\n            }, context, PROGRESS_COMMIT);\n            const model = runtime.models.getModel(ref.provider, ref.modelId);\n            if (model === undefined)\n                return failNoModel(runtime, ref, context);\n            const view = await runtime.context(conversationId, context, { at: cutoff });\n            let messages = view.messages;\n            await runtime.hooks.each(\"beforeRequest\", async (hook) => {\n",
+        "                live.generation = { attempt };\n                return undefined;\n            }, context, PROGRESS_COMMIT);\n            const view = await runtime.context(conversationId, context, { at: cutoff });\n            let messages = view.messages;\n            await runtime.hooks.each(\"beforeRequest\", async (hook) => {\n"
+      ],
+      [
+        "                if (replaced !== undefined)\n                    messages = replaced.messages;\n            });\n            const options = {\n                ...streamOptions,\n                signal: runtime.signal,\n                telemetry: context.telemetry,\n                sessionId: await ensureProviderSessionId(runtime, context),\n                ...(thinkingLevel === \"off\" ? {} : { reasoning: thinkingLevel }),\n                onPayload: (payload) => providerPayload(runtime, model, payload, context),\n            };\n            const message = await streamResponse(runtime, model, messages, options, attempt, context);\n            const request = { attempt, compacted, model: ref, thinkingLevel, cutoff, messages: view.messages };\n            await classify(runtime, request, message, context);\n        },\n        /** After the backoff's sleep; a run before `until` (an early wake, or a record of an earlier version) sleeps again. */\n",
+        "                if (replaced !== undefined)\n                    messages = replaced.messages;\n            });\n            // Hooks may synchronize AgentDoc immediately before this request. Use the resulting current pair rather\n            // than the pair pinned at preparation, so settings changed between prepare/request are honored.\n            const latestAgent = await runtime.agent(context);\n            const activeRef = latestAgent.model;\n            const activeThinking = latestAgent.thinkingLevel ?? thinkingLevel;\n            const model = activeRef === undefined ? undefined : runtime.models.getModel(activeRef.provider, activeRef.modelId);\n            if (activeRef === undefined || model === undefined)\n                return failNoModel(runtime, activeRef, context);\n            const options = {\n                ...streamOptions,\n                signal: runtime.signal,\n                telemetry: context.telemetry,\n                sessionId: await ensureProviderSessionId(runtime, context),\n                ...(activeThinking === \"off\" ? {} : { reasoning: activeThinking }),\n                onPayload: (payload) => providerPayload(runtime, model, payload, context),\n            };\n            const message = await streamResponse(runtime, model, messages, options, attempt, context);\n            const request = { attempt, compacted, model: activeRef, thinkingLevel: activeThinking, cutoff, messages: view.messages };\n            await classify(runtime, request, message, context);\n        },\n        /** After the backoff's sleep; a run before `until` (an early wake, or a record of an earlier version) sleeps again. */\n"
+      ],
+      [
+        "    });\n    return current;\n}\n/**\n * Stream one request and return the terminal message. Partials commit as trailing writes at most every\n * `progress.partialIntervalMs` (default 100 ms) with one commit in flight, deferred (`PROGRESS_COMMIT`); `finally` stops\n",
+        "    });\n    return current;\n}\n// One timer per provider attempt. A silent provider may ignore its signal indefinitely:\n// race the consumer itself, and fence off late chunks before they can touch LiveDoc.\nconst silenceDefaults = { PI_MODEL_FIRST_CHUNK_MS: 90000, PI_MODEL_NEXT_CHUNK_MS: 45000 };\nfunction silenceMs(key) {\n    const value = Number(process.env[key]);\n    return Number.isSafeInteger(value) && value > 0 && value <= 2147483647 ? value : silenceDefaults[key];\n}\nasync function watchProvider(runtime, model, consume) {\n    const request = new AbortController();\n    const signal = AbortSignal.any([runtime.signal, request.signal]);\n    signal.throwIfAborted();\n    let timer, failure;\n    const arm = (key) => {\n        clearTimeout(timer);\n        const ms = silenceMs(key);\n        timer = setTimeout(() => {\n            failure = { kind: key, ms };\n            request.abort();\n        }, ms);\n    };\n    let cancel;\n    const interrupted = new Promise((_, reject) => {\n        cancel = () => reject(request.signal.reason);\n        request.signal.addEventListener(\"abort\", cancel, { once: true });\n    });\n    try {\n        arm(\"PI_MODEL_FIRST_CHUNK_MS\");\n        return await Promise.race([interrupted, consume(signal, () => arm(\"PI_MODEL_NEXT_CHUNK_MS\"))]);\n    }\n    catch (error) {\n        // /stop, shutdown and session cancellation belong to the enclosing generation.\n        runtime.signal.throwIfAborted();\n        if (!failure && ![error?.code, error?.cause?.code, error?.message].some(x => /\\bECONNRESET\\b/.test(x)))\n            throw error;\n        request.abort();\n        const reason = failure ? `${failure.kind} silence ${failure.ms}ms` : \"ECONNRESET\";\n        return {\n            role: \"assistant\", api: model.api, provider: model.provider, model: model.id,\n            timestamp: runtime.now(), content: [], stopReason: \"error\", errorMessage: reason,\n            usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,\n                cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },\n        };\n    }\n    finally {\n        clearTimeout(timer);\n        request.signal.removeEventListener(\"abort\", cancel);\n    }\n}\n/**\n * Stream one request and return the terminal message. Partials commit as trailing writes at most every\n * `progress.partialIntervalMs` (default 100 ms) with one commit in flight, deferred (`PROGRESS_COMMIT`); `finally` stops\n"
+      ],
+      [
+        "        });\n    };\n    try {\n        const events = runtime.models.streamSimple(model, { messages: [...messages] }, options);\n        for await (const event of events) {\n            // A partial without content, such as pi-ai's opening `start` event, shows nothing; a deferred response\n            // never gets past it, so it never leaves a partial.\n            if (event.type === \"done\" || event.type === \"error\" || event.partial.content.length === 0)\n                continue;\n            changes.observe(event);\n            pending = event.partial;\n            if (timer === undefined && inFlight === undefined)\n                timer = runtime.setTimer(flush, interval);\n        }\n        return await events.result();\n    }\n    finally {\n        stopped = true;\n",
+        "        });\n    };\n    try {\n        return await watchProvider(runtime, model, async (signal, progress) => {\n            const events = runtime.models.streamSimple(model, { messages: [...messages] }, { ...options, signal, [Symbol.for(\"pi-durable-telegram.request-origin\")]: { conversation: Number(runtime.conversationId), task: Number(runtime.taskId), kind: \"generation\" } });\n            for await (const event of events) {\n                if (signal.aborted || stopped) return;\n                if (event.type.endsWith(\"_delta\") && event.delta?.length) progress();\n                // A partial without content, such as pi-ai's opening `start` event, shows nothing; a deferred response\n                // never gets past it, so it never leaves a partial.\n                if (event.type === \"done\" || event.type === \"error\" || event.partial.content.length === 0)\n                    continue;\n                changes.observe(event);\n                pending = event.partial;\n                if (timer === undefined && inFlight === undefined)\n                    timer = runtime.setTimer(flush, interval);\n            }\n            return await events.result();\n        });\n    }\n    finally {\n        stopped = true;\n"
+      ],
+      [
+        "    const retry = message.stopReason === \"error\" &&\n        !overflow &&\n        isRetryableAssistantError(message) &&\n        policy.enabled &&\n        attempt <= policy.maxRetries;\n    const from = runtime.now();\n    const until = retry ? from + retryDelayMs(policy, attempt) : 0;",
+        "    // Allow an external credential owner to rotate a revoked or expired OAuth token.\n    const failed = message.stopReason === \"error\" && !overflow;\n    const postAgent = failed ? await runtime.snapshot(AgentDoc, conversationId, context) : undefined;\n    const switched = postAgent?.model !== undefined &&\n        (postAgent.model.provider !== ref.provider || postAgent.model.modelId !== ref.modelId);\n    const authRotation = failed && attempt <= 3 &&\n        /\\b401\\b[\\s\\S]*\\b(authentication_error|revoked|expired)\\b|\\baccess token has been revoked\\b/i.test(message.errorMessage ?? \"\");\n    const retry = switched || (policy.enabled && (authRotation ||\n        (failed && isRetryableAssistantError(message) && attempt <= policy.maxRetries)));\n    const from = runtime.now();\n    const until = retry ? from + (switched ? 0 : (authRotation ? 10000 * 2 ** (attempt - 1) : retryDelayMs(policy, attempt))) : 0;"
+      ]
+    ]
+  },
+  "compaction.js": {
+    "before": "5be53169f4a71ba9fce9aa9db171a48303839f875aca445b93780b14c7ff4375",
+    "after": "e6bb412f540b1363e2d4093fc78620adbfc753d11f0209f80b46522b89741534",
+    "changes": [
+      [
+        "const TOOL_RESULT_MAX_CHARS = 2000;\nconst SUMMARY_PREFIX = \"The conversation history before this point was compacted into the following summary:\\n\\n<summary>\\n\";\n",
+        "const TOOL_RESULT_MAX_CHARS = 2000;\nconst MIDDLE_TRUNCATION = \"\\n[… middle of the summary was truncated by the size guard …]\\n\";\nconst TARGET_CHARS_MIN = 2000;\nconst TARGET_CHARS_MAX = 40000;\nfunction capFromEnv(value, fallback, min, max) {\n    const n = Number(value);\n    return Number.isSafeInteger(n) && n >= min && n <= max ? n : fallback;\n}\n/**\n * Compaction environment settings. PI_COMPACT_MAX_TOKENS caps one summary response (default 16000),\n * PI_COMPACT_MAX_CHARS is the first summary target in characters (default 12000), PI_COMPACT_THINKING=low\n * allows low reasoning, PI_COMPACT_LENGTH_ATTEMPTS is the total number of token-limited attempts (default 3),\n * PI_COMPACT_LENGTH_STEP_CHARS subtracts this many characters from the target after every token-limited\n * attempt (default 4000, never below the 2000-character floor), and PI_COMPACT_BUDGET_MS is the shared\n * wall-clock budget of selection, retries, and backoff (default 120000 ms).\n */\nfunction summaryLimits() {\n    return {\n        maxTokens: capFromEnv(process.env.PI_COMPACT_MAX_TOKENS, 16000, 1000, 32000),\n        targetChars: capFromEnv(process.env.PI_COMPACT_MAX_CHARS, 12000, TARGET_CHARS_MIN, TARGET_CHARS_MAX),\n        thinking: process.env.PI_COMPACT_THINKING === \"low\" ? \"low\" : \"off\",\n        lengthAttempts: capFromEnv(process.env.PI_COMPACT_LENGTH_ATTEMPTS, 3, 1, 10),\n        lengthStepChars: capFromEnv(process.env.PI_COMPACT_LENGTH_STEP_CHARS, 4000, 500, 20000),\n        budgetMs: capFromEnv(process.env.PI_COMPACT_BUDGET_MS, 120000, 1000, 600000),\n    };\n}\nfunction lengthTargetChars(limits, lengthRetries) {\n    return Math.max(TARGET_CHARS_MIN, limits.targetChars - lengthRetries * limits.lengthStepChars);\n}\nfunction compactionSignal(runtimeSignal, remainingMs) {\n    return typeof AbortSignal.any === \"function\" && typeof AbortSignal.timeout === \"function\"\n        ? AbortSignal.any([runtimeSignal, AbortSignal.timeout(remainingMs)])\n        : runtimeSignal;\n}\nconst SUMMARY_PREFIX = \"The conversation history before this point was compacted into the following summary:\\n\\n<summary>\\n\";\n"
+      ],
+      [
+        "                return place(runtime, firstKept, decision.summary, context);\n            const request = {\n",
+        "                return place(runtime, firstKept, decision.summary, context);\n            const limits = summaryLimits();\n            const request = {\n"
+      ],
+      [
+        "                model: ref,\n                thinkingLevel: agent.thinkingLevel,\n                streamOptions: settings.stream,\n",
+        "                model: ref,\n                streamOptions: settings.stream,\n"
+      ],
+      [
+        "                firstKept,\n            };\n",
+        "                firstKept,\n                lengthRetries: 0,\n                deadline: runtime.now() + limits.budgetMs,\n            };\n"
+      ],
+      [
+        "            const { phase: _, ...request } = task.state.checkpoint;\n            const { model: ref, thinkingLevel, streamOptions, maxTokens, tail, firstKept, attempt } = request;\n            const model = runtime.models.getModel(ref.provider, ref.modelId);\n",
+        "            const { phase: _, ...request } = task.state.checkpoint;\n            const { model: ref, streamOptions, maxTokens, tail, firstKept, attempt } = request;\n            // Apply the current bound even to checkpoints created by an older process before a restart.\n            const limits = summaryLimits();\n            const lengthRetries = request.lengthRetries ?? 0;\n            const targetChars = lengthTargetChars(limits, lengthRetries);\n            const deadline = request.deadline ?? runtime.now() + limits.budgetMs;\n            const remainingMs = deadline - runtime.now();\n            const model = runtime.models.getModel(ref.provider, ref.modelId);\n"
+      ],
+      [
+        "                return failNoModel(runtime, ref, context);\n            // The context at `tail` is immutable, so this is the range `select` chose.\n",
+        "                return failNoModel(runtime, ref, context);\n            if (remainingMs <= 0)\n                return failSummaryBudget(runtime, limits, context);\n            // The context at `tail` is immutable, so this is the range `select` chose.\n"
+      ],
+      [
+        "                    role: \"user\",\n                    content: [{ type: \"text\", text: summaryPrompt(summarizedMessages(view, cut), task.input.instructions) }],\n                    timestamp: now,\n",
+        "                    role: \"user\",\n                    content: [{ type: \"text\", text: summaryPrompt(summarizedMessages(view, cut), task.input.instructions, targetChars) }],\n                    timestamp: now,\n"
+      ],
+      [
+        "            ];\n            const { deferred: _deferred, ...forwarded } = streamOptions;\n            const options = {\n",
+        "            ];\n            const { deferred: _deferred, reasoning: _reasoning, thinkingBudgets: _budgets, ...forwarded } = streamOptions;\n            const options = {\n"
+      ],
+      [
+        "                cacheRetention: \"none\",\n                maxTokens,\n                signal: runtime.signal,\n                telemetry: context.telemetry,\n",
+        "                cacheRetention: \"none\",\n                maxTokens: Math.max(1, Math.min(maxTokens, limits.maxTokens)),\n                timeoutMs: Math.max(1, Math.min(streamOptions?.timeoutMs ?? remainingMs, remainingMs)),\n                signal: compactionSignal(runtime.signal, remainingMs),\n                telemetry: context.telemetry,\n"
+      ],
+      [
+        "                sessionId: await ensureProviderSessionId(runtime, context),\n                ...(thinkingLevel === \"off\" ? {} : { reasoning: thinkingLevel }),\n            };\n",
+        "                sessionId: await ensureProviderSessionId(runtime, context),\n                ...(limits.thinking === \"off\" ? {} : { reasoning: limits.thinking }),\n            };\n"
+      ],
+      [
+        "            };\n            const message = await runtime.models.completeSimple(model, { messages }, options);\n            // An abort mark or close: the abort invocation or the reopened task handles the committed state.\n",
+        "            };\n            // Budget-based providers may add thinking tokens to maxTokens, up to model.maxTokens.\n            // Supply a per-request model view so the total provider budget stays within the cap.\n            const summaryModel = { ...model, maxTokens: options.maxTokens };\n            const message = await runtime.models.completeSimple(summaryModel, { messages }, { ...options, [Symbol.for(\"pi-durable-telegram.request-origin\")]: { conversation: Number(runtime.conversationId), task: Number(runtime.taskId), kind: \"compaction\" } });\n            // An abort mark or close: the abort invocation or the reopened task handles the committed state.\n"
+      ],
+      [
+        "            const policy = runtime.settings.retry;\n            const retry = message.stopReason === \"error\" &&\n                isRetryableAssistantError(message) &&\n",
+        "            const policy = runtime.settings.retry;\n            const networkRetry = message.stopReason === \"error\" &&\n                isRetryableAssistantError(message) &&\n"
+      ],
+      [
+        "                attempt <= policy.maxRetries;\n            const from = runtime.now();\n            const until = retry ? from + retryDelayMs(policy, attempt) : 0;\n            await runtime.commit(async (tx, current) => {\n",
+        "                attempt <= policy.maxRetries;\n            const lengthRetry = message.stopReason === \"length\" &&\n                lengthRetries + 1 < limits.lengthAttempts &&\n                targetChars > TARGET_CHARS_MIN;\n            const retry = (networkRetry || lengthRetry) && deadline - runtime.now() > 0;\n            const retryDelay = lengthRetry ? 0 : retryDelayMs(policy, attempt);\n            const from = runtime.now();\n            const until = retry ? Math.min(from + retryDelay, deadline) : 0;\n            const nextLengthRetries = retry && lengthRetry ? lengthRetries + 1 : lengthRetries;\n            await runtime.commit(async (tx, current) => {\n"
+      ],
+      [
+        "                        status.retry = { from, at: until, error: message.errorMessage ?? \"\" };\n                    const checkpoint = { phase: \"retry\", ...request, until };\n                    return { status: \"sleeping\", checkpoint, until };\n",
+        "                        status.retry = { from, at: until, error: message.errorMessage ?? \"\" };\n                    const checkpoint = { phase: \"retry\", ...request, lengthRetries: nextLengthRetries, deadline, until };\n                    return { status: \"sleeping\", checkpoint, until };\n"
+      ],
+      [
+        "export async function createCompaction(tx, conversationId, input, owner) {\n    const ownership = owner === undefined ? { kind: \"conversation\" } : { kind: \"task\", taskId: owner };\n",
+        "export async function createCompaction(tx, conversationId, input, owner) {\n    // Check and create in the same durable transaction for manual, threshold and overflow callers.\n    const live = await tx.doc(LiveDoc, conversationId);\n    for (let existing; (existing = live.compactions?.[0]) !== undefined;) {\n        const task = await tx.task(existing.taskId);\n        if (task !== undefined && task.state.status !== \"terminal\")\n            return existing.taskId;\n        // A stale document must not make callers join an already-settled or missing task.\n        removeCompactionStatus(live, existing.taskId);\n    }\n    const ownership = owner === undefined ? { kind: \"conversation\" } : { kind: \"task\", taskId: owner };\n"
+      ],
+      [
+        "    const status = { taskId, trigger: input.reason, blocking: owner !== undefined, attempt: 1 };\n    addCompactionStatus(await tx.doc(LiveDoc, conversationId), status);\n    return taskId;\n",
+        "    const status = { taskId, trigger: input.reason, blocking: owner !== undefined, attempt: 1 };\n    addCompactionStatus(live, status);\n    return taskId;\n"
+      ],
+      [
+        "/** The summarizer's user message: the serialized conversation, the prompt, and any instructions. */\nfunction summaryPrompt(messages, instructions) {\n    const focus = instructions === undefined ? \"\" : `\\n\\nAdditional focus: ${instructions}`;\n",
+        "/** The summarizer's user message: the serialized conversation, the prompt, and any instructions. */\nfunction summaryPrompt(messages, instructions, targetChars) {\n    const focus = instructions === undefined ? \"\" : `\\n\\nAdditional focus: ${instructions}`;\n"
+      ],
+      [
+        "    const focus = instructions === undefined ? \"\" : `\\n\\nAdditional focus: ${instructions}`;\n    return `<conversation>\\n${serializeConversation(messages)}\\n</conversation>\\n\\n${SUMMARIZATION_PROMPT}${focus}`;\n}\n",
+        "    const focus = instructions === undefined ? \"\" : `\\n\\nAdditional focus: ${instructions}`;\n    return `<conversation>\\n${serializeConversation(messages)}\\n</conversation>\\n\\n${SUMMARIZATION_PROMPT}${focus}\\n\\nTarget: at most ${targetChars} characters in total. Compress older information more aggressively than recent information. Merge duplicates and remove superseded details. If space is tight, shorten Progress/Done and older details first; preserve Next Steps, Constraints, and Critical Context.`;\n}\n"
+      ],
+      [
+        "async function placeSummary(tx, runtime, current, live, firstKept, summary) {\n    removeCompactionStatus(live, runtime.taskId);\n",
+        "async function placeSummary(tx, runtime, current, live, firstKept, summary) {\n    // A generation waiting on the already-running conversation-owned task is at a safe write\n    // boundary. Do not enqueue its summary behind the generation that needs it before requesting.\n    const run = current.owner === undefined && live.run !== undefined ? await tx.task(live.run.taskId) : undefined;\n    const joined = run?.state.status === \"waiting\" && run.state.checkpoint?.phase === \"prepare\" &&\n        run.state.checkpoint.compacted === runtime.taskId;\n    const head = joined ? (await tx.latestHeadMarker(runtime.conversationId))?.head : undefined;\n    removeCompactionStatus(live, runtime.taskId);\n"
+      ],
+      [
+        "    delete live.compactionFailure;\n    const text = `${SUMMARY_PREFIX}${summary}${SUMMARY_SUFFIX}`;\n",
+        "    delete live.compactionFailure;\n    if (head !== undefined && firstKept < head)\n        return { status: \"terminal\", outcome: { status: \"completed\", result: {} } };\n    const emergencyChars = Math.floor(summaryLimits().targetChars * 1.5);\n    if (summary.length > emergencyChars) {\n        // The marker counts towards the cap. Split the remaining UTF-16 budget 60/40 and\n        // skip any half pair left by either cut. Keep the sections at the end of the summary.\n        const budget = emergencyChars - MIDDLE_TRUNCATION.length;\n        const headChars = Math.floor(budget * 0.6);\n        const tailChars = budget - headChars;\n        const first = summary.slice(0, headChars).replace(/[\\uD800-\\uDBFF]$/u, \"\");\n        const last = summary.slice(-tailChars).replace(/^[\\uDC00-\\uDFFF]/u, \"\");\n        summary = `${first}${MIDDLE_TRUNCATION}${last}`;\n    }\n    const text = `${SUMMARY_PREFIX}${summary}${SUMMARY_SUFFIX}`;\n"
+      ],
+      [
+        "    };\n    const result = current.owner === undefined\n        ? {\n",
+        "    };\n    const result = current.owner === undefined && !joined\n        ? {\n"
+      ],
+      [
+        "        return { status: \"terminal\", outcome: { status: \"completed\", result: {} } };\n    }, context);\n",
+        "        return { status: \"terminal\", outcome: { status: \"completed\", result: {} } };\n    }, context);\n}\n/** Fail a compaction whose shared time budget is already spent. */\nasync function failSummaryBudget(runtime, limits, context) {\n    const message = `Summarization exceeded the ${Math.ceil(limits.budgetMs / 1000)}s time budget`;\n    await runtime.commit(async (tx) => {\n        failCompactionStatus(await tx.doc(LiveDoc, runtime.conversationId), runtime.taskId, message);\n        return {\n            status: \"terminal\",\n            outcome: { status: \"failed\", error: { message, detail: { reason: \"compaction_timeout\" } } },\n        };\n    }, context);\n"
+      ]
+    ]
+  },
+  "inbox.js": {
+    "before": "494c9726ab666a1d35bf67e40bddc83c3b3490e86ac5e94364b300ce2863c20e",
+    "after": "9f2890b98a595fa59ebc76d2c42376d8384f47505217d5cb0a4ffd2700d9c895",
+    "changes": [
+      [
+        "    const pick = (mode, queueMode) => {",
+        "    const owner = (item) => item.telegramOwner === true;\n    const preferOwner = items.some((item) => item.mode !== \"write\" && (final || item.mode === \"steer\") && owner(item));\n    const pick = (mode, queueMode) => {"
+      ],
+      ["(item.mode === mode ? [index] : [])", "(item.mode === mode && (!preferOwner || owner(item)) ? [index] : [])"]
+    ]
+  },
+  "submissions.js": {
+    "before": "c56f0bce029838690855670d64e67d1a8f4d68214157576341b865cc37076320",
+    "after": "20a369304622a370eab863236d9717c2d3e2c8548dcc7d4cde6f77f6d1468e13",
+    "changes": [
+      [
+        "items.push({ id, mode, content, ...entry,",
+        "items.push({ id, mode, content, ...entry, ...(/^tg:[0-9]+:/.test(draft.requestId ?? \"\") ? { telegramOwner: true } : {}),"
+      ]
+    ]
+  }
+}

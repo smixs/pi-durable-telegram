@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.2 (2026-12-22)
+
+- Use the pi 1.11.0 stack, including `pi-mcp`. Claude Opus 5.6 and Sonnet 5.6 are in the standard Anthropic catalog.
+- `/new` lists the queued messages the stop actually withdrew, including messages admitted while the stop was
+  starting. Helper stops use the same withdrawal result. `/stop` and the draft stop button still keep queued messages
+  and resume messages steered into the stopped turn.
+- Add optional `PI_FALLBACK_MODELS` for ordinary chats and bounds on provider stream silence. When a provider goes
+  silent and a fallback is available, the existing turn retries on that model without creating a duplicate input.
+- Back up the data directory before upgrading from a release on pi 1.7.0. The first open upgrades SQLite to schema v3;
+  to roll back, restore the snapshot alongside the previous package.
+
 ## 0.4.1 (2026-12-10)
 
 - An owner's message that arrives while a machine run is busy now steers into that run by default. The run's answer is

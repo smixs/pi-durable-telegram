@@ -36,8 +36,9 @@ edited about once per second) and is then sent as a rich message.
   outside any row disables all of the message's choices). There is no waiting state: typing instead of tapping is just a
   message, and buttons keep working after a restart (old ones may just stay unmarked).
 - **Steering.** Messages sent while the agent works are stored durably and join the current run at its next boundary, including tool rounds. Inputs that share an answer produce one Telegram reply.
-- **Commands.** `/new`, `/stop`, `/compact`, `/status`, `/help`. `/new` drops what was still waiting for an answer
-  and says so: its reply names the stopped run and the first words of each dropped message. `/stop` stops only the
+- **Commands.** `/new`, `/stop`, `/compact`, `/status`, `/help`. `/new` reports the total and the first words of up to
+  five inputs that Durable actually withdrew in the stop. Inputs that were already running or that the stop kept
+  queued are not on that list. `/stop` stops only the
   request in progress: messages sent while it worked, queued or already steered into the stopped run, are answered
   after it (a steered one is submitted again; the stopped run's own message is not).
 - **Anything you send reaches the agent.** Photos, documents, videos, animations and stickers (up to 20 MB, the Bot

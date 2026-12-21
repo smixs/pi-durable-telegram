@@ -58,7 +58,7 @@ const helperCall = (task: string) =>
  */
 test("T-helper-compaction-loop: 3 read-only compactions stop the helper; the read skill leaves the hint", {
 	timeout: 120_000,
-}, async () => {
+}, async ({ mock }) => {
 	const { dir, cleanup } = await tempDir();
 	cleanups.push(cleanup);
 	const work = join(dir, "work");
@@ -99,6 +99,19 @@ test("T-helper-compaction-loop: 3 read-only compactions stop the helper; the rea
 		deps: { pluginEnv: { HOME: dir } },
 	});
 	cleanups.push(() => t.close());
+	const root = await t.agent.harness.root(BG);
+	const abort = root.abort;
+	mock.method(
+		Object.getPrototypeOf(root),
+		"abort",
+		async function (this: typeof root, ...args: Parameters<typeof abort>) {
+			const late = await this.submit({ type: "input", whenBusy: "followUp", content: "check the diagram" }, BG);
+			assert.equal((await late.status(BG)).status, "queued");
+			const result = await abort.apply(this, args);
+			assert.equal((await late.wait(BG)).status, "unanswered");
+			return result;
+		},
+	);
 	await t.agent.channel.handleUpdate(textUpdate(CHAT, 1, "go"));
 
 	const answer = await waitFor(() => port.textsIn(CHAT).find((text) => text.startsWith("Parent received: [helper ")), {
@@ -106,6 +119,12 @@ test("T-helper-compaction-loop: 3 read-only compactions stop the helper; the rea
 		timeoutMs: 90_000,
 	});
 	assert.match(answer, /\[helper h\d+ interrupted\] The helper was stopped: 3 compactions in a row without progress/);
+	await waitFor(
+		() => port.textsIn(CHAT).some((text) => text.includes("Dropped without an answer (1): «check the diagram»")),
+		{
+			what: "withdrawn helper input reported to the owner",
+		},
+	);
 	assert.ok(reads <= 15, `the guard stopped the loop before the script gave up (reads: ${reads})`);
 
 	// The acceptance conversation really compacted at least three times.
@@ -294,8 +313,8 @@ test("T-helper-compaction-loop-scope: pi's own read does not hide a skill", { ti
 	assert.ok(systems.at(-1)?.includes("- loopy: Loop demo skill"), "pi's own read leaves the hint unchanged");
 });
 
-/** P1: a full read through the read tool's accepted `@path` spelling counts as read and survives compactions. */
-test("T1775-P1-at-path-read: @-prefixed SKILL.md read leaves the hint after compactions", {
+/** P1: a full read through the read tool's Unicode-space fallback counts as read and survives compactions. */
+test("a Unicode-space SKILL.md read leaves the hint after compactions", {
 	timeout: 120_000,
 }, async () => {
 	const { dir, cleanup } = await tempDir();
@@ -304,7 +323,7 @@ test("T1775-P1-at-path-read: @-prefixed SKILL.md read leaves the hint after comp
 	const skillPath = join(work, "skills", "loopy skill", "SKILL.md");
 	await mkdir(join(work, "skills", "loopy skill"), { recursive: true });
 	await writeFile(skillPath, `---\nname: loopy\ndescription: Loop demo skill\n---\n# loopy\n${words(900)}\n`);
-	const typedPath = `@${skillPath.replace(/ /g, "\u202F")}`;
+	const typedPath = skillPath.replace(/ /g, "\u202F");
 
 	const seen: { tools: string[]; user: string; system: string }[] = [];
 	let reads = 0;
@@ -342,7 +361,7 @@ test("T1775-P1-at-path-read: @-prefixed SKILL.md read leaves the hint after comp
 	await t.agent.channel.handleUpdate(textUpdate(CHAT, 1, "go"));
 
 	const answer = await waitFor(() => port.textsIn(CHAT).find((text) => text.startsWith("Parent received: [helper ")), {
-		what: "the @ path helper's report",
+		what: "the Unicode-space path helper's report",
 		timeoutMs: 90_000,
 	});
 	assert.match(answer, /\[helper h\d+ interrupted\] The helper was stopped: 3 compactions in a row/);
@@ -364,13 +383,16 @@ test("T1775-P1-at-path-read: @-prefixed SKILL.md read leaves the hint after comp
 	const later = seen.slice(1);
 	assert.ok(later.length > 0, "requests after the first @ path read");
 	for (const request of later) {
-		assert.ok(!request.system.includes("- loopy: Loop demo skill"), "the @ path read skill is not hinted again");
+		assert.ok(
+			!request.system.includes("- loopy: Loop demo skill"),
+			"the skill read through Unicode spaces is not hinted again",
+		);
 	}
 	assert.ok(
 		later.some(
 			(request) => request.system.includes("Already read in this conversation") && request.system.includes("loopy"),
 		),
-		"the note names the @ path read skill",
+		"the note names the skill read through Unicode spaces",
 	);
 });
 

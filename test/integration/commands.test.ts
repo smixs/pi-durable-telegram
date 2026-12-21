@@ -112,6 +112,34 @@ test("T-new-names-dropped: /new tells which unanswered messages it dropped", asy
 	assert.equal(replyTo(port, 2), undefined, "the dropped message gets no answer of its own");
 });
 
+test("/new reports a Telegram message admitted while the stop is starting", async ({ mock }) => {
+	const faux = newFaux();
+	faux.setResponses([untilAborted, fauxAssistantMessage("fresh answer")]);
+	const { t, port } = await setup(faux);
+	await t.agent.channel.handleUpdate(textUpdate(CHAT, 1, "long job"));
+	const conv = await conversation(t);
+	await waitFor(async () => (await t.agent.harness.snapshot(LiveDoc, conv.id, BG))?.run, { what: "run" });
+
+	// Delay submission of the abort to Durable, not the abort itself. The real Telegram intake and queue still run.
+	const abort = conv.abort;
+	mock.method(
+		Object.getPrototypeOf(conv),
+		"abort",
+		async function (this: typeof conv, ...args: Parameters<typeof abort>) {
+			await t.agent.channel.handleUpdate(textUpdate(CHAT, 2, "late Telegram message"));
+			await waitFor(async () => (await t.agent.harness.snapshot(InboxDoc, conv.id, BG))?.items.length === 1, {
+				what: "late input in Durable's queue before abort",
+			});
+			return abort.apply(this, args);
+		},
+	);
+	await t.agent.channel.handleUpdate(textUpdate(CHAT, 3, "/new"));
+	assert.match(await waitFor(() => replyTo(port, 3)), /Dropped without an answer \(1\): .*late Telegram message/);
+	await t.agent.channel.handleUpdate(textUpdate(CHAT, 4, "new question"));
+	await waitFor(() => replyTo(port, 4) === "fresh answer");
+	assert.equal(replyTo(port, 2), undefined);
+});
+
 test("T-commands-reset: after the bot changes, commands with old message ids run; a redelivered one runs once", async () => {
 	const faux = newFaux();
 	const { t, port } = await setup(faux);

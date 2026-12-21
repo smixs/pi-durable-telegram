@@ -18,6 +18,7 @@ import { resolveModel } from "../agent/models.ts";
 import { loadProvider } from "../agent/providers.ts";
 import { ChatInfo } from "../channel/docs.ts";
 import { THINKING_LEVELS } from "../config/schema.ts";
+import { withdrawnStarts, withWithdrawn } from "../format/withdrawn.ts";
 import { LaneHelperConv, LaneHelperTask, LaneMap } from "../lanes/docs.ts";
 import { resolveShRunBinding } from "../lanes/intent.ts";
 import { staffName } from "../runtime/texts.ts";
@@ -173,8 +174,14 @@ async function startHelper(task: string, api: ToolExecutionApi, context: Context
 		return { launch };
 	}, context);
 	if (result.legacy !== undefined) {
-		await (await api.conversation(result.legacy, context))?.abort(context);
-		throw new Error("A helper from before the upgrade was interrupted. Check its work before retrying.");
+		const legacy = await api.conversation(result.legacy, context);
+		const aborted = await legacy?.abort(context);
+		throw new Error(
+			withWithdrawn(
+				"A helper from before the upgrade was interrupted. Check its work before retrying.",
+				aborted === undefined ? [] : withdrawnStarts(aborted, result.legacy),
+			),
+		);
 	}
 	const { id, child } = result.launch;
 	const text = `Helper h${id} started in the background. Its report will arrive as a separate message.`;

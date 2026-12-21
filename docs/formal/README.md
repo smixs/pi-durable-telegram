@@ -19,6 +19,19 @@ delay calculation; `test/integration/auth-retry.test.ts` checks real generation 
 SQLite reopens, successful rotation and stopping a sleeping retry. `test/example/install.test.ts` packs and installs
 the package in a clean npm project, checks all four fixes, idempotence and rejection of an unexpected upstream file.
 
+## Withdrawn inputs
+
+`PdtWithdrawn.tla` separates a conversation abort (`/new`) from a run stop (`/stop`). An input can be admitted
+before the command, between its start and the abort commit, or after that commit. The reply enumerates the abort
+commit's withdrawals, not a prior snapshot. Inputs submitted with `onAbort: "keep"` remain in the queue. `/stop`
+keeps the queue and resubmits an input steered into the stopped turn. Delivery failures, repeated commands and
+withdrawals in other conversations are outside this bounded model.
+
+Run `tlc -workers 1 -config docs/formal/PdtWithdrawn.cfg docs/formal/PdtWithdrawn.tla`. The stale snapshot breaks
+`ExactReport`; the two stop mutants break `StopPreservesInputs` by dropping the queue or the steer. See
+`test/integration/commands.test.ts`, `test/integration/stop-steered.test.ts`, and
+`test/integration/compaction-guard.test.ts` for the real abort receipt and resubmission paths.
+
 ## Background helpers
 
 `BackgroundHelpers.tla` models two launches, independent completion, parent stop and replay after restart. A parent

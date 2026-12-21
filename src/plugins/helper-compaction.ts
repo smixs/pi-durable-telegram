@@ -15,6 +15,9 @@ import {
 	ToolResultEntry,
 	type Tx,
 } from "@earendil-works/pi-durable";
+import { ChatInfo } from "../channel/docs.ts";
+import { withdrawnNotice, withdrawnStarts } from "../format/withdrawn.ts";
+import { LaneMap } from "../lanes/docs.ts";
 import { errorSummary } from "../runtime/log.ts";
 import type { PluginContext } from "./load.ts";
 
@@ -358,10 +361,16 @@ function guardStopReason(scan: GuardScan, config: GuardConfig): string | undefin
  * Re-check one conversation after a compaction entry is durable. The check deliberately reads the transcript in a new
  * commit instead of the read tool: read errors, reads that never happened, and compactions without any tool all reach it.
  */
-async function guardCompaction(harness: Harness, conversationId: ConversationId, config: GuardConfig): Promise<void> {
+async function guardCompaction(
+	harness: Harness,
+	conversationId: ConversationId,
+	config: GuardConfig,
+	telegram: PluginContext["telegram"],
+): Promise<void> {
 	if (config.limit <= 0) return;
 	const stopped = await harness.commit(async (tx) => {
-		if (!(await isHelperChild(tx, conversationId))) return undefined;
+		const owner = await helperOwner(tx, conversationId);
+		if (owner === undefined) return undefined;
 		const doc = await tx.doc(SkillReads, conversationId);
 		doc.helper = true;
 		if (doc.stopped !== undefined) return undefined;
@@ -369,11 +378,21 @@ async function guardCompaction(harness: Harness, conversationId: ConversationId,
 		await scanHelperPulse(tx, conversationId, doc.pulse);
 		const scan = await scanGuardEntries(tx, conversationId, config, doc.productive ?? {}, doc.pulse.lastProgress);
 		doc.stopped = guardStopReason(scan, config);
-		return doc.stopped;
+		return doc.stopped === undefined ? undefined : { parent: owner.conversationId, task: owner.id };
 	}, BACKGROUND_CONTEXT);
-	if (stopped !== undefined) {
-		const handle = await harness.conversation(conversationId, BACKGROUND_CONTEXT);
-		await handle?.abort(BACKGROUND_CONTEXT);
+	if (stopped === undefined) return;
+	const handle = await harness.conversation(conversationId, BACKGROUND_CONTEXT);
+	if (handle === undefined) return;
+	const result = await handle.abort(BACKGROUND_CONTEXT);
+	const notice = withdrawnNotice(withdrawnStarts(result, conversationId));
+	if (notice === undefined) return;
+
+	// The durable helper report can wake as soon as Durable settles the child. Send this separate notice only once
+	// the abort returns its exact list, to the originating allowed chat, never to a silent lane's Telegram chat.
+	if ((await harness.snapshot(LaneMap, BACKGROUND_CONTEXT))?.sh === Number(stopped.parent)) return;
+	const chat = await harness.snapshot(ChatInfo, stopped.parent, BACKGROUND_CONTEXT);
+	if (chat !== undefined && telegram.canNotify?.(chat.chatId) === true) {
+		await telegram.port().sendMessage(chat.chatId, `Helper h${stopped.task} stopped.\n${notice}`, {});
 	}
 }
 
@@ -394,7 +413,7 @@ export function watchCompactionGuard(ctx: PluginContext, config: GuardConfig): v
 		const run = async (conversationId: ConversationId, state: { running: boolean; queued: boolean }) => {
 			do {
 				state.queued = false;
-				await guardCompaction(harness, conversationId, config).catch((error) => {
+				await guardCompaction(harness, conversationId, config, ctx.telegram).catch((error) => {
 					ctx.log.warn("compaction_guard_error", { conversationId, error: errorSummary(error) });
 				});
 			} while (state.queued);
@@ -444,8 +463,7 @@ export function parseGuardConfig(ctx: Pick<PluginContext, "env" | "problem">): G
 
 const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
 
-/** The read tool's path spelling: Unicode spaces are ordinary spaces, and one leading `@` is shell quoting noise. */
+/** The read tool's plain-space fallback. A leading `@` is a literal character in Durable 1.11. */
 export function normalizeReadPath(path: string): string {
-	const normalized = path.replace(UNICODE_SPACES, " ");
-	return normalized.startsWith("@") ? normalized.slice(1) : normalized;
+	return path.replace(UNICODE_SPACES, " ");
 }

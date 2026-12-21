@@ -28,6 +28,7 @@ import { ensurePrivateDir, makePrivate } from "../runtime/private-dir.ts";
 import { textsProblems } from "../runtime/texts.ts";
 import type { TelegramPort } from "../telegram/port.ts";
 import { createEmptyAnswerExtension } from "./empty-answer.ts";
+import { createMainModelFallbackExtension, mainCandidates, selectAvailableModel } from "./fallback.ts";
 import { createAgentModels, resolveModel, StartupError } from "./models.ts";
 import { createPromptExtension } from "./prompt.ts";
 import { openRequestUsage } from "./request-usage.ts";
@@ -74,18 +75,20 @@ export async function openAgent(config: Config, deps: OpenAgentDeps = {}): Promi
 	const log = deps.log ?? silentLogger;
 	await ensurePrivateDir(config.dataDir);
 	const models = deps.models ?? (await defaultModels(config, deps.authContext));
-	const ref = { provider: config.provider, modelId: config.modelId };
-	resolveModel(models, ref, config.thinkingLevel);
-	if ((await models.checkAuth(config.provider)) === undefined) {
+	const selected = await selectAvailableModel(models, mainCandidates(config));
+	if (!selected) {
+		resolveModel(models, { provider: config.provider, modelId: config.modelId }, config.thinkingLevel);
 		throw new StartupError(`not logged in: run \`pi-durable-telegram login ${config.provider}\``, 4);
 	}
+	const ref = selected.model;
+	resolveModel(models, ref, selected.thinkingLevel);
 	const env = deps.pluginEnv ?? process.env;
 	warnTextsProblems(log);
 	const staffStopTimeoutMs = stopWaitTimeoutMsFromEnv(env, log);
 	const hooks = new ChannelHookSet();
 	const stt = deps.stt ?? sttFor(config);
 	const now = deps.now ?? Date.now;
-	const defaults = { model: ref, thinkingLevel: config.thinkingLevel, cwd: config.workdir };
+	const defaults = { model: ref, thinkingLevel: selected.thinkingLevel, cwd: config.workdir };
 	const delivery = {
 		model: ref,
 		rich: config.telegramRich === "auto",
@@ -106,7 +109,7 @@ export async function openAgent(config: Config, deps: OpenAgentDeps = {}): Promi
 		botToken: config.botToken,
 		allowedUserIds: config.allowedUserIds,
 		workdir: config.workdir,
-		thinkingLevel: config.thinkingLevel,
+		thinkingLevel: selected.thinkingLevel,
 		apiRoot: config.telegramApiRoot,
 		models,
 		staffStopTimeoutMs,
@@ -133,13 +136,18 @@ export async function openAgent(config: Config, deps: OpenAgentDeps = {}): Promi
 	registry.install(channel.extension);
 	const startLanes = prepareLanes(env, registry, { piWorkdir: config.workdir, log, activity: laneBot.activity });
 	registry.install(defineExtension({ name: "lane-bot", tasks: [laneBot.task, laneBot.activity.task] }));
+	registry.install(createMainModelFallbackExtension(config, models, () => harness));
 	const snapshot = registry.snapshot();
 	const names = [...snapshot.installed(), ...snapshot.tools().map((entry) => entry.tool)].map((x) => x.name);
 	const taken = new Set([...names, ...snapshot.sections().map((entry) => `section:${entry.section.key}`)]);
 	let harness: Harness;
 	const harnessReady: ((ready: Harness) => void)[] = [];
 	const base = {
-		telegram: { port: () => channel.port, rich: channel.rich },
+		telegram: {
+			port: () => channel.port,
+			rich: channel.rich,
+			canNotify: (chatId: number) => config.allowedUserIds.includes(chatId),
+		},
 		cancelReminder: (conversationId: ConversationId, id: string, context: Context) =>
 			cancelReminderTask(harness, conversationId, id, context),
 		env,

@@ -8,7 +8,10 @@ variables win over the file). Invalid values stop the daemon at start with one l
 | `TELEGRAM_BOT_TOKEN` | yes | | Bot token from @BotFather |
 | `TELEGRAM_ALLOWED_USER_IDS` | yes | | Comma-separated Telegram user ids allowed to use the bot |
 | `PI_PROVIDER` | no | pi's default, else `anthropic` | pi-ai provider id |
-| `PI_MODEL` | no | pi's default, else `claude-opus-5-5` | Model id of the provider |
+| `PI_MODEL` | no | pi's default, else `claude-opus-5-5` | Model id of the provider; with `PI_PROVIDER=anthropic`, select `claude-opus-5-6` or `claude-sonnet-5-6` from the built-in catalog |
+| `PI_FALLBACK_MODELS` | no | unset | Ordered fallback list for ordinary Telegram chats, e.g. `anthropic/claude-sonnet-5-6@high`; comma-separated `provider/model[@thinking]` entries. Each candidate needs its own provider credentials. |
+| `PI_MODEL_FIRST_CHUNK_MS` | no | `90000` | Maximum silence before the first nonempty provider delta; set in the daemon's process environment |
+| `PI_MODEL_NEXT_CHUNK_MS` | no | `45000` | Maximum silence between nonempty provider deltas; set in the daemon's process environment |
 | `PI_THINKING` | no | pi's default, else `high` | `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`; checked against the model |
 | `PI_WORKDIR` | no | current directory | The agent's working directory |
 | `PI_DATA_DIR` | no | `$XDG_STATE_HOME/pi-durable-telegram` or `~/.local/state/pi-durable-telegram` | SQLite storage and lock |

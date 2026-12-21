@@ -222,7 +222,12 @@ async function noteSkillRead(
 	index: () => Promise<SkillsIndex>,
 ): Promise<void> {
 	if (api.env === undefined) return;
-	const abs = await api.env.absolutePath(normalizeReadPath(args.path), context);
+	const written = await api.env.absolutePath(args.path, context);
+	if (!written.ok) return;
+	const normalized = normalizeReadPath(args.path);
+	const exists = normalized === args.path ? undefined : await api.env.exists(written.value, context);
+	// As in Durable, an existing literal name wins over the plain-space spelling.
+	const abs = exists?.ok && !exists.value ? await api.env.absolutePath(normalized, context) : written;
 	if (!abs.ok) return;
 	const { namesByPath } = await index();
 	const skillName = namesByPath.get(abs.value);

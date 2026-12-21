@@ -106,7 +106,7 @@ export default () => ({ name: "ext-dup", tools: [t, t] });\n`,
 	assert.equal(reasons["not a name!"], "did not load: not a plugin name or path");
 	assert.match(reasons["absent-pkg"] ?? "", /not installed: run npm install --prefix .*plugins absent-pkg/);
 	assert.equal(reasons["./again.mjs"], "did not load: the name good_tool is already taken");
-	assert.match(reasons["./badkey.mjs"] ?? "", /^did not load: Section key "My Section" must match/);
+	assert.match(reasons["./badkey.mjs"] ?? "", /^did not load: Tagged section key "My Section" must match/);
 	assert.equal(reasons["./dupe.mjs"], "did not load: Extension ext-dup has two tools named dup");
 	assert.equal(reasons["./hijack.mjs"], "did not load: the name section:preamble is already taken");
 	assert.equal(t.logs.filter((line) => line.includes("warn plugin_problem")).length, 10);

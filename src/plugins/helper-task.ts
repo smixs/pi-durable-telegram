@@ -17,6 +17,7 @@ import { ChatInfo } from "../channel/docs.ts";
 import { admitIn } from "../channel/intake.ts";
 import { finalReplyText } from "../delivery/final-text.ts";
 import { DELIVER_TASK, type DeliverTask } from "../delivery/task.ts";
+import { withdrawnStarts, withWithdrawn } from "../format/withdrawn.ts";
 import { LaneHelperTask, LaneMap, LaneSubmissionScope } from "../lanes/docs.ts";
 import { SkillReads } from "./helper-compaction.ts";
 
@@ -123,8 +124,11 @@ async function child(
 	const shId = (await runtime.snapshot(LaneMap, context))?.sh;
 	const isStaff = shId !== undefined && shId === (runtime.conversationId as number);
 	if ((!isStaff && !allowed.has(chat?.chatId ?? 0)) || runtime.registry.extension("helpers") === undefined) {
-		await handle.abort(context);
-		return { status: "interrupted", text: "The helper was disabled." };
+		const aborted = await handle.abort(context);
+		return {
+			status: "interrupted",
+			text: withWithdrawn("The helper was disabled.", withdrawnStarts(aborted, handle.id)),
+		};
 	}
 	return handle;
 }

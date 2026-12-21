@@ -1,6 +1,6 @@
 {
   "name": "pi-durable-telegram",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Always-on durable pi agent on your server that you talk to in Telegram: a pi-durable Telegram gateway that survives crashes and restarts",
   "license": "MIT",
   "author": "smixs",
@@ -48,7 +48,7 @@
     "skills",
     "docs",
     "scripts/patch-pi-durable.mjs",
-    "scripts/pi-durable-compaction.json"
+    "scripts/pi-durable-runtime.json"
   ],
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
@@ -61,11 +61,11 @@
     "postinstall": "node scripts/patch-pi-durable.mjs"
   },
   "dependencies": {
-    "@earendil-works/chord": "1.7.0",
-    "@earendil-works/pi-ai": "1.7.0",
-    "@earendil-works/pi-durable": "1.7.0",
-    "@earendil-works/pi-mcp": "1.7.0",
-    "@earendil-works/pi-schema": "1.7.0",
+    "@earendil-works/chord": "1.11.0",
+    "@earendil-works/pi-ai": "1.11.0",
+    "@earendil-works/pi-durable": "1.11.0",
+    "@earendil-works/pi-mcp": "1.11.0",
+    "@earendil-works/pi-schema": "1.11.0",
     "grammy": "1.46.0",
     "proper-lockfile": "4.1.2"
   },
@@ -77,8 +77,8 @@
     "typescript": "7.0.2"
   },
   "overrides": {
-    "@earendil-works/pi-ai": "1.7.0",
-    "@earendil-works/chord": "1.7.0"
+    "@earendil-works/pi-ai": "1.11.0",
+    "@earendil-works/chord": "1.11.0"
   },
   "homepage": "https://github.com/smixs/pi-durable-telegram#readme",
   "bugs": {

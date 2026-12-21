@@ -116,6 +116,14 @@ Your workspace `~/pi-agent` and pi itself are left alone; remove them yourself i
 
 Back to the [README](../README.md).
 
+## Upgrading to 0.4.2
+
+This release uses pi-durable 1.11.0. When upgrading from pi 1.7.0, the first open migrates SQLite to schema v3.
+Stop the bot and back up its data directory (including the database and any SQLite sidecars) before upgrading.
+To roll back, stop the bot, restore that snapshot and reinstall the old package; do not open the migrated database
+with the old package. Keep custom settings and [channel hooks](hooks.md) outside the installed package.
+For new model IDs and optional fallback settings, see [Configuration](configuration.md).
+
 ## Upgrading to 0.2.0
 
 Version 0.2.0 uses pi-durable 1.7.0. Its first start migrates the tool and generation task records; a release on pi
