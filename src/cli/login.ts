@@ -1,5 +1,5 @@
 import { createModels } from "@earendil-works/pi-ai";
-import { loadProvider } from "../agent/providers.ts";
+import { loadProvider, ModelsJsonError } from "../agent/providers.ts";
 import { FileCredentialStore } from "../auth/credential-store.ts";
 import { createHeadlessInteraction } from "../auth/interaction.ts";
 import { authFileFromEnv, dataDirFromEnv } from "../config/schema.ts";
@@ -14,7 +14,14 @@ import { ensurePrivateDir } from "../runtime/private-dir.ts";
  */
 export async function runLogin(provider: string, env: NodeJS.ProcessEnv = process.env): Promise<number> {
 	const dataDir = dataDirFromEnv(env);
-	const providerImpl = await loadProvider(provider);
+	const providerImpl = await loadProvider(provider).catch((error: unknown) => {
+		if (error instanceof ModelsJsonError) return error;
+		throw error;
+	});
+	if (providerImpl instanceof ModelsJsonError) {
+		process.stderr.write(`${providerImpl.message}\n`);
+		return 2;
+	}
 	if (providerImpl === undefined) {
 		process.stderr.write(`Unknown provider: ${provider}\n`);
 		return 2;
