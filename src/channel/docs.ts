@@ -1,6 +1,18 @@
 import { defineDoc } from "@earendil-works/pi-durable";
 
-/** Telegram chat id → durable conversation id; one conversation per allowed private chat. */
+/** A topic is an address within an allowed private chat, not another principal. */
+export type ChatAddress = { chatId: number; threadId?: number };
+
+/** Only positive topic ids change the legacy key or appear on the wire. */
+export function topic(threadId?: number): { threadId?: number } {
+	return threadId !== undefined && threadId > 0 ? { threadId } : {};
+}
+
+export function chatKey(chatId: number, threadId?: number): string {
+	return threadId !== undefined && threadId > 0 ? `${chatId}:${threadId}` : String(chatId);
+}
+
+/** Telegram chat/topic key → durable conversation id. */
 export const ChatMap = defineDoc<{ chats: Record<string, number> }>({
 	kind: "tg.chats",
 	version: 1,
@@ -10,7 +22,7 @@ export const ChatMap = defineDoc<{ chats: Record<string, number> }>({
 });
 
 /** The Telegram chat a conversation belongs to, so tools and tasks find it from `conversationId`. */
-export const ChatInfo = defineDoc<{ chatId: number }>({
+export const ChatInfo = defineDoc<ChatAddress>({
 	kind: "tg.chat",
 	version: 1,
 	checkpointWhen: () => false,

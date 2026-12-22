@@ -164,7 +164,7 @@ async function startHelper(task: string, api: ToolExecutionApi, context: Context
 		const parentAgent = await tx.doc(AgentDoc, api.conversationId);
 		const childChange = resolveChildAgentChange(settings.change, parentAgent.cwd);
 		await configure(tx, created.id, { ...childChange, extensions: { remove: [self] } });
-		(await tx.doc(ChatInfo, created.id)).chatId = (await tx.doc(ChatInfo, api.conversationId)).chatId;
+		Object.assign(await tx.doc(ChatInfo, created.id), await tx.doc(ChatInfo, api.conversationId));
 		if (staffBinding !== undefined && shId !== undefined) {
 			await bindStaffHelper(tx, shId, id, created.id, staffBinding, parentAgent.cwd ?? undefined);
 		}

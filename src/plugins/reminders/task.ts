@@ -55,8 +55,8 @@ async function fire(tx: Tx, runtime: Runtime, allowed: ReadonlySet<number>, id: 
 	const doc = await tx.doc(Reminders, runtime.conversationId);
 	const entry = Object.hasOwn(doc.items, id) ? doc.items[id] : undefined;
 	if (entry === undefined || entry.next !== due) return DONE;
-	const chatId = (await tx.doc(ChatInfo, runtime.conversationId)).chatId;
-	const refused = refusal(runtime, chatId, allowed);
+	const chat = await tx.doc(ChatInfo, runtime.conversationId);
+	const refused = refusal(runtime, chat.chatId, allowed);
 	if (refused !== undefined) {
 		delete doc.items[id];
 		runtime.report(new Error(`reminder ${id} dropped: ${refused}`));
@@ -65,7 +65,7 @@ async function fire(tx: Tx, runtime: Runtime, allowed: ReadonlySet<number>, id: 
 	const deliver = runtime.registry.task(DELIVER_TASK) as unknown as DeliverTask;
 	const content = wakeNote(id, entry, due, runtime.now());
 	await admitIn(tx, runtime.conversationId, deliver, {
-		chatId,
+		...chat,
 		whenBusy: "followUp",
 		requestId: `remind:${id}:${due}`,
 		content,

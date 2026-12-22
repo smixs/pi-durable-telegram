@@ -10,7 +10,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { obj, opt, str } from "@earendil-works/pi-schema";
 import { APPROVAL_KEY, ApprovalDecision, ApprovalPending, approvalData } from "../channel/approval.ts";
-import { ChatInfo } from "../channel/docs.ts";
+import { type ChatAddress, ChatInfo, topic } from "../channel/docs.ts";
 import { escapeHtml } from "../format/escape.ts";
 import { errorSummary } from "../runtime/log.ts";
 import type { TelegramPort } from "../telegram/port.ts";
@@ -56,12 +56,8 @@ function text(value: string) {
 	return { output: [{ type: "text" as const, text: value }] };
 }
 
-async function chatOf(api: ToolExecutionApi, context: Context): Promise<number> {
-	let chatId = 0;
-	await api.commit(async (tx) => {
-		chatId = (await tx.doc(ChatInfo, api.conversationId)).chatId;
-	}, context);
-	return chatId;
+async function chatOf(api: ToolExecutionApi, context: Context): Promise<ChatAddress> {
+	return (await api.snapshot(ChatInfo, api.conversationId, context)) ?? { chatId: 0 };
 }
 
 /** Drop the gate from the conversation's pending list and say how it ended under the question; never throws. */
@@ -77,7 +73,7 @@ async function close(api: ToolExecutionApi, settings: Settings, context: Context
 	if (pending?.messageId === undefined || pending.markdown === undefined) return;
 	const question = pending.markdown.split("\n\n")[0] ?? "";
 	const body = settings.rich ? `${question}\n\n_${note}_` : `${question}\n\n<i>${escapeHtml(note)}</i>`;
-	const chatId = await chatOf(api, context);
+	const { chatId } = await chatOf(api, context);
 	await settings
 		.port()
 		.editMessageText(chatId, pending.messageId, body, settings.rich ? { rich: true } : { html: true })
@@ -120,8 +116,8 @@ async function ask(
 	log: Ctx["log"],
 	context: Context,
 ): Promise<ToolExecutionResult | ToolPark> {
-	const chatId = await chatOf(api, context);
-	if (chatId === 0) return { ...text("No Telegram chat is bound to this conversation."), isError: true };
+	const chat = await chatOf(api, context);
+	if (chat.chatId === 0) return { ...text("No Telegram chat is bound to this conversation."), isError: true };
 	let until = api.now() + settings.timeoutMs;
 	let asked = false;
 	await api.commit(async (tx) => {
@@ -132,7 +128,7 @@ async function ask(
 			asked = existing.messageId !== undefined;
 		} else doc.items[String(api.taskId)] = { until };
 	}, context);
-	if (!asked && !(await send(question, labels, until, api, settings, log, context))) {
+	if (!asked && !(await send(chat, question, labels, until, api, settings, log, context))) {
 		return { ...text("error: the question could not be sent to Telegram; do not take the step."), isError: true };
 	}
 	return { kind: "sleep", until, signals: [ApprovalDecision.key(APPROVAL_KEY)] };
@@ -140,6 +136,7 @@ async function ask(
 
 /** Send the question and remember its message; false (and nothing pending) when Telegram refused it. */
 async function send(
+	{ chatId, threadId }: ChatAddress,
 	question: string,
 	labels: Labels,
 	until: number,
@@ -149,9 +146,8 @@ async function send(
 	context: Context,
 ): Promise<boolean> {
 	const markdown = approvalMessage(question, Number(api.taskId), labels, settings.rich);
-	const chatId = await chatOf(api, context);
 	try {
-		const options = settings.rich ? { rich: true } : { html: true };
+		const options = { ...topic(threadId), ...(settings.rich ? { rich: true } : { html: true }) };
 		const messageId = await settings.port().sendMessage(chatId, markdown, options);
 		await api.commit(async (tx) => {
 			(await tx.doc(ApprovalPending, api.conversationId)).items[String(api.taskId)] = { until, messageId, markdown };

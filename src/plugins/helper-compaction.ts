@@ -15,7 +15,7 @@ import {
 	ToolResultEntry,
 	type Tx,
 } from "@earendil-works/pi-durable";
-import { ChatInfo } from "../channel/docs.ts";
+import { ChatInfo, topic } from "../channel/docs.ts";
 import { withdrawnNotice, withdrawnStarts } from "../format/withdrawn.ts";
 import { LaneMap } from "../lanes/docs.ts";
 import { errorSummary } from "../runtime/log.ts";
@@ -392,7 +392,7 @@ async function guardCompaction(
 	if ((await harness.snapshot(LaneMap, BACKGROUND_CONTEXT))?.sh === Number(stopped.parent)) return;
 	const chat = await harness.snapshot(ChatInfo, stopped.parent, BACKGROUND_CONTEXT);
 	if (chat !== undefined && telegram.canNotify?.(chat.chatId) === true) {
-		await telegram.port().sendMessage(chat.chatId, `Helper h${stopped.task} stopped.\n${notice}`, {});
+		await telegram.port().sendMessage(chat.chatId, `Helper h${stopped.task} stopped.\n${notice}`, topic(chat.threadId));
 	}
 }
 

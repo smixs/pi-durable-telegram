@@ -1,4 +1,4 @@
-import type { Message } from "grammy/types";
+import type { MaybeInaccessibleMessage, Message } from "grammy/types";
 import { attachmentOf, isSpeech } from "../media/attachments.ts";
 
 export type Classified =
@@ -17,6 +17,23 @@ export function classifyMessage(message: Message): Classified {
 	const attachment = attachmentOf(message);
 	if (attachment === undefined) return { kind: "other" };
 	return { kind: isSpeech(attachment) ? "voice" : "file" };
+}
+
+/** InaccessibleMessage and topic messages with a missing route must never default to General. */
+export function routable(message: MaybeInaccessibleMessage | undefined): message is Message {
+	if (message === undefined || message.date === 0) return false;
+	return !("is_topic_message" in message && message.is_topic_message && message.message_thread_id === undefined);
+}
+
+/** A reply chain can also have a message_thread_id. Only a topic changes the conversation. */
+export function topicId(message: Message): number | undefined {
+	return message.is_topic_message === true ? message.message_thread_id : undefined;
+}
+
+/** Creating or changing a topic is routing metadata, not a request for the model. */
+export function isTopicServiceOnly(message: Message): boolean {
+	if (message.text !== undefined || attachmentOf(message) !== undefined) return false;
+	return Object.keys(message).some((key) => key.startsWith("forum_topic_") || key.startsWith("general_forum_topic_"));
 }
 
 /** `/name@bot args` → command; anything else is text. */

@@ -10,6 +10,7 @@ import type { Logger } from "../runtime/log.ts";
 import { telegramErrorSummary } from "../telegram/errors.ts";
 import type { TelegramPort } from "../telegram/port.ts";
 import type { ConversationDirectory } from "./conversations.ts";
+import { type ChatAddress, topic } from "./docs.ts";
 import type { ChannelHookSet } from "./hooks.ts";
 
 /** Everything the update handlers and commands use once the channel has started. */
@@ -45,6 +46,7 @@ export type MessageScope = {
 	readonly conversation: Conversation;
 	readonly message: Message;
 	readonly chatId: number;
+	readonly threadId?: number;
 	readonly messageId: number;
 	/** The Telegram update that carried the message. */
 	readonly updateId: number;
@@ -53,22 +55,21 @@ export type MessageScope = {
 };
 
 /** What a command needs; `messageId` is absent for a draft's stop button. */
-export type CommandScope = Pick<MessageScope, "rt" | "conversation" | "chatId" | "key"> & {
+export type CommandScope = Pick<MessageScope, "rt" | "conversation" | "chatId" | "threadId" | "key"> & {
 	readonly messageId?: number;
 	readonly updateId?: number;
 };
 
 /** A direct reply to the message (or a plain message), sent at most once; failures are logged, never thrown. */
 export async function reply(
-	scope: { rt: Pick<ChannelRuntime, "port" | "log">; chatId: number; messageId?: number },
+	scope: ChatAddress & { rt: Pick<ChannelRuntime, "port" | "log">; messageId?: number },
 	text: string,
 ): Promise<void> {
 	try {
-		await scope.rt.port.sendMessage(
-			scope.chatId,
-			text,
-			scope.messageId === undefined ? {} : { replyTo: scope.messageId },
-		);
+		await scope.rt.port.sendMessage(scope.chatId, text, {
+			...topic(scope.threadId),
+			...(scope.messageId === undefined ? {} : { replyTo: scope.messageId }),
+		});
 	} catch (error) {
 		scope.rt.log.warn("reply_failed", { chat: scope.chatId, ...telegramErrorSummary(error) });
 	}

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.3 (2026-12-22)
+
+- Separate conversations and queues for private topics on the main bot, with the old chat and history unchanged.
+  Replies, commands, callbacks, drafts, files, helper reports, approvals and reminders follow the originating topic.
+- Ignore inaccessible taps after acknowledgement. A draft stop targets its active submission. Machine lanes keep
+  using the ordinary chat and the optional staff bot does not accept topic inputs.
+- Thanks to @dandreevv for the routing design and the transport, integration and property tests adapted from
+  [PR #4](https://github.com/smixs/pi-durable-telegram/pull/4) for [issue #3](https://github.com/smixs/pi-durable-telegram/issues/3).
+  Topic naming stays manual.
+
 ## 0.4.2 (2026-12-22)
 
 - Use the pi 1.11.0 stack, including `pi-mcp`. Claude Opus 5.6 and Sonnet 5.6 are in the standard Anthropic catalog.

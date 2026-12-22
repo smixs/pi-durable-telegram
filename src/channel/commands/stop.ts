@@ -56,13 +56,19 @@ async function stopStaffLane(scope: CommandScope): Promise<void> {
  * before the abort: their deliveries submit them again, so they are answered after the stop instead of dropped.
  * `/stop sh` targets the quiet staff lane instead of the user's own conversation.
  */
-export async function runStop(scope: CommandScope, args = ""): Promise<void> {
+export async function runStop(scope: CommandScope, args = "", expectedSubmissionId?: number): Promise<void> {
 	if (!(await recordKey(scope.conversation, scope.key, BG, scope.updateId))) return;
 	if (args.trim().toLowerCase() === "sh") return stopStaffLane(scope);
+	return stopRun(scope, expectedSubmissionId);
+}
+
+async function stopRun(scope: CommandScope, expectedSubmissionId?: number): Promise<void> {
 	const { harness } = scope.rt;
 	const id = scope.conversation.id;
 	const live = async () => (await harness.snapshot(LiveDoc, id, BG))?.run;
 	const stopping = await live();
+	// The draft's run may have finished between routing and this detached command.
+	if (expectedSubmissionId !== undefined && !stopping?.inputs.some((input) => input === expectedSubmissionId)) return;
 	if (stopping === undefined) {
 		await reply(scope, "Nothing is running.");
 		return;

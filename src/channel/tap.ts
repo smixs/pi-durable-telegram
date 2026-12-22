@@ -4,7 +4,8 @@ import type { CallbackQuery } from "grammy/types";
 import { contextLine, markChosen } from "../format/rich.ts";
 import { telegramErrorSummary } from "../telegram/errors.ts";
 import { APPROVAL_KEY, ApprovalDecision, parseApprovalData } from "./approval.ts";
-import { Buttons, buttonMessageKey, ChatInfo, rememberButtons } from "./docs.ts";
+import { routable, topicId } from "./classify.ts";
+import { Buttons, buttonMessageKey, ChatInfo, rememberButtons, topic } from "./docs.ts";
 import { admit } from "./intake.ts";
 import type { ChannelRuntime } from "./scope.ts";
 
@@ -27,15 +28,17 @@ export async function handleTap(rt: ChannelRuntime, query: CallbackQuery): Promi
 		rt.log.debug("callback_answer_failed", telegramErrorSummary(error));
 	});
 	const message = query.message;
-	if (query.data === undefined || message === undefined) return;
+	// InaccessibleMessage has no route: acknowledge, but never inject or approve in General.
+	if (query.data === undefined || !routable(message)) return;
+	const route = topic(topicId(message));
 	const chatId = message.chat.id;
 	const messageId = message.message_id;
 	const approval = parseApprovalData(query.data);
-	if (approval !== undefined) return approvalTap(rt, approval, chatId, messageId);
-	const conversation = await rt.directory.get(chatId, BG);
+	if (approval !== undefined) return approvalTap(rt, approval, chatId, messageId, route.threadId);
+	const conversation = await rt.directory.get(chatId, BG, route.threadId);
 	const sent = (await rt.harness.snapshot(Buttons, conversation.id, BG))?.messages[String(messageId)];
-	const content = callbackContent(query.data, sent ?? ("text" in message ? (message.text ?? "") : ""));
-	const input = { chatId, messageId, requestId: `tg:${chatId}:cq:${query.id}`, content };
+	const content = callbackContent(query.data, sent ?? message.text ?? "");
+	const input = { chatId, ...route, messageId, requestId: `tg:${chatId}:cq:${query.id}`, content };
 	const result = await admit(conversation, rt.deliver, input, BG);
 	rt.log.info(result === "admitted" ? "tap_admitted" : "update_duplicate", { chat: chatId, message: messageId });
 	if (result === "admitted" && sent !== undefined)
@@ -51,10 +54,11 @@ async function approvalTap(
 	approval: { taskId: TaskId; allow: boolean },
 	chatId: number,
 	messageId: number,
+	threadId?: number,
 ): Promise<void> {
 	const task = await rt.harness.getTask(approval.taskId, BG);
 	const owner = task === undefined ? undefined : await rt.harness.snapshot(ChatInfo, task.conversationId, BG);
-	if (owner?.chatId !== chatId) {
+	if (owner?.chatId !== chatId || owner.threadId !== threadId) {
 		rt.log.warn("approval_tap_foreign", { chat: chatId, message: messageId });
 		return;
 	}

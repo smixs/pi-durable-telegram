@@ -111,6 +111,66 @@ async function setup(
 const until = (condition: () => boolean | Promise<boolean>, what: string) =>
 	waitFor(condition, { what, timeoutMs: 4500 });
 
+test("staff bot admits reply threads on ordinary messages and buttons", async (t) => {
+	const { api, open, requests } = await setup(t);
+	const { agent } = await open();
+	const reply = textUpdate(CHAT, 1, "quoted");
+	assert.ok(reply.message);
+	reply.message.message_thread_id = 42;
+	api.enqueue(reply);
+	await until(() => api.confirmed > reply.update_id, "reply processed");
+	assert.ok((await agent.harness.snapshot(LaneMap, BG))?.sh);
+	const sent = await waitFor(() => [...api.messages.values()][0]);
+	const tap = callbackUpdate(CHAT, sent.id, "select");
+	assert.ok(tap.callback_query?.message);
+	Object.assign(tap.callback_query.message, { message_thread_id: 42 });
+	api.enqueue(tap);
+	await until(() => requests.length === 2, "callback admitted");
+	assert.equal(requests[0], "quoted");
+	assert.match(requests[1] ?? "", /^select\b/);
+});
+
+test("staff bot acknowledges inaccessible and topic taps without admitting them or topic messages", async (t) => {
+	const { api, open, requests, main } = await setup(t);
+	const { agent } = await open();
+	const lost = callbackUpdate(CHAT, 40, "unknown", { queryId: "lost" });
+	assert.ok(lost.callback_query?.message);
+	lost.callback_query.message = { message_id: 40, date: 0, chat: lost.callback_query.message.chat };
+	api.enqueue(lost);
+	api.enqueue(textUpdate(CHAT, 41, "private topic", { threadId: 11 }));
+	const tap = callbackUpdate(CHAT, 42, "topic", { queryId: "topic", threadId: 11 });
+	api.enqueue(tap);
+	await until(() => api.confirmed > tap.update_id, "skipped updates committed");
+	assert.equal(api.count("answerCallbackQuery"), 2);
+	assert.equal((await agent.harness.snapshot(LaneMap, BG))?.sh, undefined);
+	assert.deepEqual(requests, []);
+	assert.deepEqual(api.textsIn(CHAT), []);
+	assert.deepEqual(main.textsIn(CHAT), []);
+	const next = textUpdate(CHAT, 43, "ordinary");
+	api.enqueue(next);
+	await until(() => api.textsIn(CHAT).some((text) => text.includes("ordinary")), "normal staff reply");
+	assert.deepEqual(requests, ["ordinary"]);
+});
+
+test("machine lanes never select a private topic, even if it was the first contact", async (t) => {
+	const { main, open } = await setup(t);
+	const { agent } = await open();
+	const lanes = agent.lanes;
+	assert.ok(lanes);
+	await agent.channel.handleUpdate(textUpdate(CHAT, 1, "topic", { threadId: 8 }));
+	await until(() => main.created(CHAT).some((m) => m.threadId === 8), "topic reply");
+	await assert.rejects(
+		agent.harness.commit((tx) => lanes.piConversation(tx), BG),
+		/no conversation/,
+	);
+	await assert.rejects(lanes.shConversation(BG), /no conversation/);
+	await agent.channel.handleUpdate(textUpdate(CHAT, 2, "ordinary"));
+	await until(() => main.created(CHAT).some((m) => m.replyTo === 2), "main reply");
+	await agent.harness.commit((tx) => lanes.admitToPi(tx, "machine", "machine input"), BG);
+	const reply = await waitFor(() => main.created(CHAT).find((m) => m.text.includes("machine input")));
+	assert.equal(reply.threadId, undefined);
+});
+
 test("owner update reaches sh, replies through the lane Bot API and persists dedup across restart", async (t) => {
 	const { api, main, open, close, requests, dir } = await setup(t);
 	const first = await open();

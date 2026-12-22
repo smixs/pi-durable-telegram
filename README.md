@@ -64,6 +64,14 @@ More in [docs/install.md](docs/install.md).
 - **Read it easily.** Answers can carry tables, checklists and buttons: tap a button instead of typing the reply.
   While the agent types, a stop button sits under its answer.
 
+## Private chat topics
+
+Enable Threaded Mode for the main bot in BotFather, then create a topic in your private chat. Each topic has its
+own history and queue. A long task in one topic does not block another. `/new` resets just that topic; `/stop`
+stops its current run and keeps queued work. Replies, drafts, buttons, files, helpers and reminders follow the topic.
+The ordinary chat keeps its existing history. No new environment variable is required. Topics share the same working
+directory, tools and permissions; they are not sandboxes. Name topics yourself in Telegram.
+
 ## Commands
 
 | Send this | And the agent will |
@@ -160,6 +168,13 @@ only protected classes; a mixed entry makes the file invalid and the last valid 
 A route mismatch returns 65 before any new admission. A retry reads the recorded lane even after a routing change.
 
 ### The staff lane's Telegram bot
+
+Machine inputs, escalations and legacy retries address the ordinary chat of `PI_LANES_PI_CHAT`, never a topic.
+Send the main bot a message outside topics first. A topic alone does not initialize that route. `/stop sh` still
+explicitly targets the staff lane; its status reply goes to the topic that issued the command.
+
+The separate staff bot represents one shared staff conversation. Use it without topics. It skips topic messages and
+acknowledges topic or inaccessible buttons without forwarding them. Its polling cursor still advances.
 
 Add `bots` to the existing `lanes.json`, keeping its `allow` and `producers` entries.
 
@@ -283,7 +298,7 @@ If you are an AI agent reading this for a person, here is where things are and w
 **What it is, precisely**
 
 A daemon on [pi-durable](https://github.com/earendil-works/pi/tree/main/packages/durable) (`@earendil-works/pi-durable`)
-that long-polls the Telegram Bot API. One durable conversation per allowed private chat, stored in SQLite. Tools:
+that long-polls the Telegram Bot API. One durable conversation per allowed private chat or topic, stored in SQLite. Tools:
 `bash`, `read`, `write`, `edit` and `telegram_send_file`. It shares pi's login and runs as a systemd user service on
 Linux with Node.js 22.19 or newer.
 

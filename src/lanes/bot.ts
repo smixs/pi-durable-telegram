@@ -8,6 +8,7 @@ import type { Api } from "grammy";
 import type { CallbackQuery, Update } from "grammy/types";
 import { StartupError } from "../agent/models.ts";
 import { checkAccess } from "../channel/access.ts";
+import { isTopicServiceOnly, routable, topicId } from "../channel/classify.ts";
 import type { AgentDefaults } from "../channel/conversations.ts";
 import { Buttons, buttonMessageKey, messageKey } from "../channel/docs.ts";
 import { dispatchMessage, type MessageInput } from "../channel/handlers.ts";
@@ -30,6 +31,12 @@ import type { Lanes } from "./lanes.ts";
 const POLL_RETRY_MS = 5000;
 // Telegram can change the update sequence after a week idle. Stop acknowledging the old offset before that.
 const OFFSET_TTL_MS = 6 * 24 * 60 * 60 * 1000;
+
+/** Only an accessible, ordinary private chat message can enter the shared staff lane. */
+function staffMessage(update: Update): boolean {
+	const source = update.message ?? update.callback_query?.message;
+	return routable(source) && !topicId(source) && !isTopicServiceOnly(source);
+}
 
 type Binding = { id: string; api: Api; port: TelegramPort; enabled: boolean; activity: boolean };
 
@@ -240,6 +247,13 @@ export class LaneBot {
 			return;
 		}
 		const { chatId } = access;
+		// This bot is bound to one staff conversation, never to a private topic.
+		// Advance even on a skipped update; an inaccessible tap has no reliable address.
+		if (!staffMessage(update)) {
+			await harness.commit((tx) => this.#advance(tx, update.update_id), BG);
+			if (update.callback_query) await this.#answer(update.callback_query, chatId, signal);
+			return;
+		}
 		const id = await lanes.shConversation(BG, options.defaults);
 		const conversation = await harness.conversation(id, BG);
 		if (conversation === undefined) throw new Error(`${staffName()} conversation is missing`);
@@ -303,6 +317,10 @@ export class LaneBot {
 					data: query.data,
 				});
 		}
+		await this.#answer(query, chatId, signal);
+	}
+
+	async #answer(query: CallbackQuery, chatId: number, signal: AbortSignal) {
 		await this.#deps.binding.port.answerCallbackQuery(query.id, signal).catch(() => {
 			if (!signal.aborted) this.#deps.options.log.debug("lane_bot_callback_answer_failed", { chat: chatId });
 		});

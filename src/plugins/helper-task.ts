@@ -78,11 +78,11 @@ async function wake(
 		}
 		return;
 	}
-	const { chatId } = await tx.doc(ChatInfo, conversationId);
-	if (!allowed.has(chatId)) return;
+	const chat = await tx.doc(ChatInfo, conversationId);
+	if (!allowed.has(chat.chatId)) return;
 	const deliver = runtime.registry.task(DELIVER_TASK) as unknown as DeliverTask;
 	await admitIn(tx, conversationId, deliver, {
-		chatId,
+		...chat,
 		requestId: `helper-report:${id}`,
 		content,
 	});

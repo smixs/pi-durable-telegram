@@ -40,7 +40,7 @@ variables win over the file). Invalid values stop the daemon at start with one l
 | `PI_SKILLS_DIRS` | no | | `skills` plugin: more comma-separated skill folders, after `<PI_WORKDIR>/skills` and pi's `~/.pi/agent/skills` |
 | `PI_HELPER_MODEL` | no | the main model | `helpers` plugin: `provider/model` helpers run on; another provider needs its own `login` |
 | `PI_HELPER_THINKING` | no | the main level; `off` with `PI_HELPER_MODEL` | `helpers` plugin: thinking level of helpers |
-| `PI_HELPERS_MAX` | no | `4` | `helpers` plugin: helper calls running at once per chat |
+| `PI_HELPERS_MAX` | no | `4` | `helpers` plugin: helper calls running at once per chat or topic |
 | `PI_HELPER_COMPACTION_LIMIT` | no | `3` | `skills` plugin: compactions in a row without a productive write that stop a helper (`0` disables the guard) |
 | `PI_HELPER_COMPACTION_DENSITY_MIN` | no | `10` | `skills` plugin: compactions required before the independent density stop (`0` disables it) |
 | `PI_HELPER_COMPACTION_DENSITY_RESPONSES` | no | `30` | `skills` plugin: latest helper answers in the density window |
@@ -52,7 +52,7 @@ variables win over the file). Invalid values stop the daemon at start with one l
 | `PI_LANES_SOCKET` | no | `<PI_DATA_DIR>/pi-intake.sock` | Local Unix socket path for `pi-intake` |
 | `PI_LANES_ALLOW` | no | `<PI_DATA_DIR>/lanes.json` | JSON allow-list, `sources` (each producer and the classes it may claim), optional producer token-file map and `factory_routes` |
 | `PI_LANES_PRODUCERS` | no | | Optional separate JSON file for producer credentials |
-| `PI_LANES_PI_CHAT` | no | first `TELEGRAM_ALLOWED_USER_IDS` | Target Telegram chat id for the `pi` lane |
+| `PI_LANES_PI_CHAT` | no | first `TELEGRAM_ALLOWED_USER_IDS` | Target Telegram chat id for the `pi` lane (ordinary chat only, not a topic) |
 | `PI_LANES_STUCK_MIN` | no | `30` | Minutes before a running staff-lane task reports the stuck-lane notice to `pi` |
 | `PI_LANES_STOP_TIMEOUT_MS` | no | `30000` | Milliseconds (1..`600000`, max 10 min) `/stop sh` waits while aborting the staff-lane run and its helpers before sending an intermediate progress notice (invalid or out-of-range values log a `warn` and fall back to `30000`) |
 | `PI_LANES_MAX_LINE_BYTES` | no | `2097152` | Maximum UTF-8 byte length of one newline-delimited `pi-intake` socket request |

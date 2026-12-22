@@ -17,7 +17,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { StartupError } from "../agent/models.ts";
 import type { AgentDefaults } from "../channel/conversations.ts";
-import { ChatInfo, ChatMap } from "../channel/docs.ts";
+import { ChatInfo, ChatMap, chatKey } from "../channel/docs.ts";
 import { admitIn } from "../channel/intake.ts";
 import { DELIVER_TASK, type DeliverTask } from "../delivery/task.ts";
 import type { Logger } from "../runtime/log.ts";
@@ -364,6 +364,11 @@ export class Lanes {
 		}
 	}
 
+	/** Machine inputs and their legacy ledger always belong to General, never a recent topic. */
+	get #piKey(): string {
+		return chatKey(this.#o.piChat);
+	}
+
 	/**
 	 * The staff-lane conversation, created once (`lane.map`) with pi's model and thinking level and its own dedicated workdir
 	 * (`PI_LANES_SH_WORKDIR`, never pi's workdir). A first Telegram contact can use configured defaults before pi
@@ -371,9 +376,7 @@ export class Lanes {
 	 */
 	async shConversation(context: Context = BG, defaults?: AgentDefaults): Promise<ConversationId> {
 		const { harness } = this.#o;
-		const piId = (await harness.snapshot(ChatMap, context))?.chats[String(this.#o.piChat)] as
-			| ConversationId
-			| undefined;
+		const piId = (await harness.snapshot(ChatMap, context))?.chats[this.#piKey] as ConversationId | undefined;
 		const pi = piId === undefined ? defaults : await (await harness.conversation(piId, context))?.agent(context);
 		if (pi === undefined)
 			throw new LaneError(
@@ -404,7 +407,7 @@ export class Lanes {
 	}
 
 	async piConversation(tx: Tx): Promise<ConversationId> {
-		const id = (await tx.doc(ChatMap)).chats[String(this.#o.piChat)];
+		const id = (await tx.doc(ChatMap)).chats[this.#piKey];
 		if (id === undefined) throw new LaneError(`no conversation for chat ${this.#o.piChat} yet`);
 		return id as ConversationId;
 	}
@@ -485,7 +488,7 @@ export class Lanes {
 		const convId =
 			lane === "sh"
 				? ((await tx.doc(LaneMap)).sh as ConversationId | undefined)
-				: ((await tx.doc(ChatMap)).chats[String(this.#o.piChat)] as ConversationId | undefined);
+				: ((await tx.doc(ChatMap)).chats[this.#piKey] as ConversationId | undefined);
 		if (convId === undefined) return undefined;
 		const sub = await tx.submissionByRequest(convId, legacyId);
 		if (sub?.type !== "input") return undefined;

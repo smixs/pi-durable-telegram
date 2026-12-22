@@ -1,6 +1,6 @@
 import { open } from "node:fs/promises";
 import { BACKGROUND_CONTEXT as BG } from "@earendil-works/chord/context";
-import { type Conversation, LiveDoc } from "@earendil-works/pi-durable";
+import type { Conversation } from "@earendil-works/pi-durable";
 import type { Message, Update } from "grammy/types";
 import { probeImage } from "../agent/tools/image-probe.ts";
 import { truncate } from "../format/escape.ts";
@@ -18,13 +18,14 @@ import { isFatalHarnessError } from "../runtime/fatal.ts";
 import { errorSummary } from "../runtime/log.ts";
 import { DownloadError, downloadToFile, downloadToMemory } from "../telegram/download.ts";
 import { checkAccess } from "./access.ts";
-import { classifyMessage } from "./classify.ts";
+import { classifyMessage, isTopicServiceOnly, routable, topicId } from "./classify.ts";
 import { runCompact } from "./commands/compact.ts";
 import { runNew } from "./commands/new.ts";
 import { runHelp } from "./commands/start-help.ts";
 import { runStatus } from "./commands/status.ts";
 import { runStop } from "./commands/stop.ts";
-import { Buttons, buttonMessageKey, messageKey } from "./docs.ts";
+import { Buttons, buttonMessageKey, messageKey, topic } from "./docs.ts";
+import { draftScope } from "./draft-stop.ts";
 import { admit, type DuplicateReason, knownAs } from "./intake.ts";
 import { forwardMarker } from "./provenance.ts";
 import { type ChannelRuntime, type MessageScope, reply } from "./scope.ts";
@@ -37,6 +38,7 @@ export type MessageInput = {
 	readonly conversation: Conversation;
 	readonly message: Message;
 	readonly chatId: number;
+	readonly threadId?: number;
 	readonly messageId: number;
 	readonly laneBotId?: string;
 	readonly admit: (content: string) => Promise<boolean>;
@@ -64,8 +66,10 @@ async function route(rt: ChannelRuntime, update: Update): Promise<void> {
 		return;
 	}
 	if (update.callback_query !== undefined) return handleTap(rt, update.callback_query);
-	if (update.stopped_message_generation !== undefined) return stopFromDraft(rt, access.chatId, update.update_id);
-	const message = update.message as Message;
+	const stopped = update.stopped_message_generation;
+	if (stopped !== undefined) return stopFromDraft(rt, access.chatId, stopped, update.update_id);
+	const message = update.message;
+	if (!routable(message) || isTopicServiceOnly(message)) return;
 	const scope = await scopeFor(rt, message, update.update_id);
 	const reason = await knownAs(rt.harness, scope.conversation, scope.key, update.update_id, BG);
 	if (reason !== undefined) return logDuplicate(scope, reason);
@@ -78,8 +82,10 @@ async function route(rt: ChannelRuntime, update: Update): Promise<void> {
 
 async function scopeFor(rt: ChannelRuntime, message: Message, updateId: number): Promise<MessageScope> {
 	const chatId = message.chat.id;
-	const conversation = await rt.directory.get(chatId, BG);
+	const route = topic(topicId(message));
+	const conversation = await rt.directory.get(chatId, BG, route.threadId);
 	return {
+		...route,
 		rt,
 		conversation,
 		message,
@@ -136,16 +142,19 @@ async function runCommand(scope: MessageScope, input: MessageInput, name: string
 	}
 }
 
-/** Ignore a stale draft's stop while idle; otherwise run /stop, idempotent by update id. */
-async function stopFromDraft(rt: ChannelRuntime, chatId: number, updateId: number): Promise<void> {
-	const conversation = await rt.directory.get(chatId, BG);
-	const liveRun = (await rt.harness.snapshot(LiveDoc, conversation.id, BG))?.run;
+/** A stop names the draft, not the topic. Never guess the current conversation. */
+async function stopFromDraft(
+	rt: ChannelRuntime,
+	chatId: number,
+	stopped: NonNullable<Update["stopped_message_generation"]>,
+	updateId: number,
+): Promise<void> {
+	const liveRun = await draftScope(rt, chatId, stopped.draft_id, updateId, stopped.message_thread_id);
 	if (liveRun === undefined) {
 		rt.log.info("draft_stop_idle_ignored", { chat: chatId, updateId });
 		return;
 	}
-	const scope = { rt, conversation, chatId, updateId, key: `tg:${chatId}:stop:${updateId}` };
-	detach(scope, "stop", () => runStop(scope));
+	detach(liveRun.scope, "stop", () => runStop(liveRun.scope, "", liveRun.submissionId));
 }
 
 /** Commands that wait on durable work run outside the update handler, so polling (and a later /stop) continues. */
@@ -166,7 +175,13 @@ async function submitContent(scope: MessageInput, text: string): Promise<boolean
 
 /** Admit the message for a model run; true when this call admitted it (false: a duplicate). */
 async function admitContent(scope: MessageScope, content: string): Promise<boolean> {
-	const input = { chatId: scope.chatId, messageId: scope.messageId, requestId: scope.key, content };
+	const input = {
+		chatId: scope.chatId,
+		...topic(scope.threadId),
+		messageId: scope.messageId,
+		requestId: scope.key,
+		content,
+	};
 	const result = await admit(scope.conversation, scope.rt.deliver, input, BG, scope.updateId);
 	if (result === "admitted") scope.rt.log.info("message_admitted", { chat: scope.chatId, message: scope.messageId });
 	else logDuplicate(scope, "admitted_concurrently");
@@ -208,7 +223,13 @@ async function handleAttachment(scope: MessageInput, note?: string): Promise<voi
 		await submitContent(scope, missingAttachmentNote({ attachment, reason, caption }));
 		return;
 	}
-	const path = inboxPath(scope.rt.workdir, scope.rt.now(), scope.messageId, attachment.name);
+	const path = inboxPath(
+		scope.rt.workdir,
+		scope.rt.now(),
+		scope.messageId,
+		attachment.name,
+		scope.threadId === undefined ? undefined : scope.conversation.id,
+	);
 	const failure = await saveAttachment(scope, attachment, path);
 	if (failure !== undefined) {
 		await submitContent(scope, missingAttachmentNote({ attachment, reason: failure, caption }));

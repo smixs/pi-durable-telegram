@@ -68,9 +68,16 @@ export function localDate(at: Date): string {
 	return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
 }
 
-/** `<workdir>/inbox/<date>/<messageId>-<safe name>`: deterministic, so a redelivered update overwrites, not duplicates. */
-export function inboxPath(workdir: string, at: Date, messageId: number, name: string): string {
-	return join(workdir, "inbox", localDate(at), `${messageId}-${sanitizeFileName(name)}`);
+/** A stable subdirectory per topic conversation; legacy downloads keep their original paths. */
+export function inboxPath(
+	workdir: string,
+	at: Date,
+	messageId: number,
+	name: string,
+	topicConversation?: number,
+): string {
+	const folder = topicConversation === undefined ? "" : `topic-${topicConversation}`;
+	return join(workdir, "inbox", localDate(at), folder, `${messageId}-${sanitizeFileName(name)}`);
 }
 
 function withTail(lines: string[], note: string | undefined, caption: string | undefined): string {

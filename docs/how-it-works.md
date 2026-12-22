@@ -11,14 +11,22 @@ flowchart LR
   D -- streamed answer --> B --> P
 ```
 
-The daemon long-polls Telegram, so there is no public HTTPS endpoint, domain or webhook to run. Each allowed chat maps
-to one pi-durable conversation. Your message becomes a durable submission, the harness runs model turns and tools as
+The daemon long-polls Telegram, so there is no public HTTPS endpoint, domain or webhook to run. Each allowed chat and each of its topics maps
+to a separate pi-durable conversation. Your message becomes a durable submission, the harness runs model turns and tools as
 checkpointed tasks, and the answer streams back as a native Telegram draft (or, where drafts are refused, one message
 edited about once per second) and is then sent as a rich message.
 
+## Topic routing
+
+The session directory and its cache use `chatId:threadId` for positive topic IDs, and the original `chatId` key
+otherwise. No history is moved. The address is saved with the conversation and delivery, so a restart, retry or
+fallback cannot switch the destination. A draft stop resolves the delivery task and checks the active submission;
+a stale or mismatched stop is ignored. A button on an inaccessible message (`date: 0`) is acknowledged but does
+not start a turn or decide an approval. Topic lifecycle events are not prompts. See the [lane rules](../README.md#the-staff-lanes-telegram-bot).
+
 ## Features in detail
 
-- **Durable conversations.** One pi-durable conversation per allowed chat, stored in SQLite. After a crash or a
+- **Durable conversations.** One pi-durable conversation per chat or topic, stored in SQLite. After a crash or a
   restart, unfinished runs resume and their answers are delivered once. Telegram delivery state is durable too, and
   redelivered Telegram updates are never submitted twice.
 - **Streaming.** A run shows a "Thinking…" draft (`sendRichMessageDraft`), then streams the answer and short tool
@@ -42,7 +50,7 @@ edited about once per second) and is then sent as a rich message.
   request in progress: messages sent while it worked, queued or already steered into the stopped run, are answered
   after it (a steered one is submitted again; the stopped run's own message is not).
 - **Anything you send reaches the agent.** Photos, documents, videos, animations and stickers (up to 20 MB, the Bot
-  API limit) are saved to `<workdir>/inbox/YYYY-MM-DD/`; the agent gets the path and decides what to do with the
+  API limit) are saved to `<workdir>/inbox/YYYY-MM-DD/` (in a `topic-<conversation>` subfolder for topics); the agent gets the path and decides what to do with the
   file (it can look at images with `read`; one larger than the model takes, in bytes or pixels, is fitted with
   pi-durable's Photon processor and a downscaled copy is attached, while the file stays as it is; images in any other
   tool result, such as an MCP tool's, are fitted before they are stored). A file that is too big or fails to download is still reported to the
@@ -83,7 +91,7 @@ package adds durable Telegram intake and delivery:
 | Where the agent runs | A systemd service on your server | Inside an open interactive pi session | A terminal session you keep alive |
 | Survives a crash or restart mid-answer | Yes, the run resumes and the answer is delivered | No | No |
 | Reach it from the phone | Telegram | Telegram | An SSH client |
-| History | Durable SQLite per chat, background compaction | pi session files | pi session files |
+| History | Durable SQLite per chat or topic, background compaction | pi session files | pi session files |
 | Best for | An always-on personal agent | Continuing a desktop pi session from the phone | Occasional remote work |
 
 ---

@@ -194,7 +194,7 @@ async function streamUntilSettled(
 	deps: DeliveryDeps,
 ): Promise<SettledSubmissionRecord> {
 	const port = deps.port();
-	const { chatId, messageId, whenBusy, laneBotId } = task.input;
+	const { chatId, messageId, whenBusy, laneBotId, threadId } = task.input;
 	// A run without an owner's message in the owner's lane (reminder, internal task, intake, helper report) shows typing
 	// and a labeled draft with the tool hint, never answer text and never a message (T2585), unless the setting turns
 	// it off. A second bot's lane is as before.
@@ -213,11 +213,12 @@ async function streamUntilSettled(
 		return submission.wait(context);
 	}
 	const owner = messageId !== undefined && laneBotId === undefined && task.input.requestId.startsWith("tg:");
-	const typing = new TypingPulse(port, chatId, runtime.signal, deps.log, Date.now, indicator.typingMs);
+	const typing = new TypingPulse(port, chatId, runtime.signal, deps.log, Date.now, indicator.typingMs, threadId);
 	const draft = deps.rich === true && task.state.checkpoint.preview === undefined;
 	const preview = new PreviewStreamer({
 		port,
 		chatId,
+		...(threadId === undefined ? {} : { threadId }),
 		replyTo: messageId,
 		log: deps.log,
 		messageId: task.state.checkpoint.preview?.messageId,

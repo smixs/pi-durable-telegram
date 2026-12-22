@@ -11,6 +11,7 @@ const TYPING_INTERVAL_MS = 4500;
 export class TypingPulse {
 	readonly #port: TelegramPort;
 	readonly #chatId: number;
+	readonly #threadId: number | undefined;
 	readonly #signal: AbortSignal | undefined;
 	#timer: NodeJS.Timeout | undefined;
 	readonly #log: Logger | undefined;
@@ -25,9 +26,11 @@ export class TypingPulse {
 		log?: Logger,
 		now: () => number = Date.now,
 		intervalMs = TYPING_INTERVAL_MS,
+		threadId?: number,
 	) {
 		this.#port = port;
 		this.#chatId = chatId;
+		this.#threadId = threadId;
 		this.#signal = signal;
 		this.#log = log;
 		this.#now = now;
@@ -53,7 +56,9 @@ export class TypingPulse {
 			return;
 		}
 		if (this.#now() < this.#cooldownUntil) return;
-		this.#port.sendChatAction(this.#chatId, "typing", this.#signal).catch((error: unknown) => this.#failed(error));
+		this.#port
+			.sendChatAction(this.#chatId, "typing", this.#signal, this.#threadId)
+			.catch((error: unknown) => this.#failed(error));
 	}
 
 	#failed(error: unknown): void {

@@ -47,13 +47,13 @@ export function createGrammyPort(options: GrammyPortOptions): TelegramPort {
 					grammySignal(signal),
 				);
 			}),
-		sendDraft: (chatId, draftId, markdown, signal) =>
+		sendDraft: (chatId, draftId, markdown, signal, threadId) =>
 			guard("sendRichMessageDraft", async () => {
 				await fast.sendRichMessageDraft(
 					chatId,
 					draftId,
 					{ markdown },
-					{ can_stop: options.canStopDrafts ?? true },
+					{ can_stop: options.canStopDrafts ?? true, ...threadExtra(threadId) },
 					grammySignal(signal),
 				);
 			}),
@@ -61,21 +61,23 @@ export function createGrammyPort(options: GrammyPortOptions): TelegramPort {
 			guard("answerCallbackQuery", async () => {
 				await fast.answerCallbackQuery(queryId, {}, grammySignal(signal));
 			}),
-		sendChatAction: (chatId, action: ChatAction, signal) =>
+		sendChatAction: (chatId, action: ChatAction, signal, threadId) =>
 			guard("sendChatAction", async () => {
-				await fast.sendChatAction(chatId, action, {}, grammySignal(signal));
+				await fast.sendChatAction(chatId, action, threadExtra(threadId), grammySignal(signal));
 			}),
-		sendPhoto: (chatId, path, caption, signal) =>
+		sendPhoto: (chatId, path, caption, signal, threadId) =>
 			guard(
 				"sendPhoto",
 				async () =>
-					(await api.sendPhoto(chatId, new InputFile(path), captionExtra(caption), grammySignal(signal))).message_id,
+					(await api.sendPhoto(chatId, new InputFile(path), captionExtra(caption, threadId), grammySignal(signal)))
+						.message_id,
 			),
-		sendDocument: (chatId, path, caption, signal) =>
+		sendDocument: (chatId, path, caption, signal, threadId) =>
 			guard(
 				"sendDocument",
 				async () =>
-					(await api.sendDocument(chatId, new InputFile(path), captionExtra(caption), grammySignal(signal))).message_id,
+					(await api.sendDocument(chatId, new InputFile(path), captionExtra(caption, threadId), grammySignal(signal)))
+						.message_id,
 			),
 		getFile: (fileId, signal) =>
 			guard("getFile", async () => {
@@ -107,14 +109,20 @@ function sendExtra(options: SendOptions) {
 	};
 }
 
-function replyExtra(options: SendOptions) {
-	return options.replyTo === undefined
-		? {}
-		: { reply_parameters: { message_id: options.replyTo, allow_sending_without_reply: true } };
+function threadExtra(threadId?: number) {
+	return threadId === undefined ? {} : { message_thread_id: threadId };
 }
 
-function captionExtra(caption: string | undefined) {
-	return caption === undefined || caption === "" ? {} : { caption };
+function replyExtra(options: SendOptions) {
+	const reply =
+		options.replyTo === undefined
+			? {}
+			: { reply_parameters: { message_id: options.replyTo, allow_sending_without_reply: true } };
+	return { ...reply, ...threadExtra(options.threadId) };
+}
+
+function captionExtra(caption: string | undefined, threadId?: number) {
+	return { ...(caption === undefined || caption === "" ? {} : { caption }), ...threadExtra(threadId) };
 }
 
 async function guard<T>(method: string, call: () => Promise<T>): Promise<T> {

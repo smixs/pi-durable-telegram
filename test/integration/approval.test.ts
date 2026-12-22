@@ -45,11 +45,11 @@ function gateThenEcho(seen: string[]): (FauxResponseFactory | ReturnType<typeof 
 	];
 }
 
-async function question(t: TestAgent, port: FakeTelegram) {
+async function question(t: TestAgent, port: FakeTelegram, key = String(CHAT)) {
 	const asked = await waitFor(() => port.created(CHAT).find((m) => m.text.includes("Delete the build folder?")), {
 		what: "the question",
 	});
-	const id = await waitFor(async () => (await t.agent.harness.snapshot(ChatMap, BG))?.chats[String(CHAT)]);
+	const id = await waitFor(async () => (await t.agent.harness.snapshot(ChatMap, BG))?.chats[key]);
 	const pending = await waitFor(async () => {
 		const items = (await t.agent.harness.snapshot(ApprovalPending, id as never, BG))?.items ?? {};
 		const [taskId, item] = Object.entries(items)[0] ?? [];
@@ -57,6 +57,29 @@ async function question(t: TestAgent, port: FakeTelegram) {
 	});
 	return { asked, ...pending, conversationId: id as number };
 }
+
+test("topic approval: inaccessible and foreign-topic taps cannot decide a gate", async () => {
+	const faux = newFaux();
+	const seen: string[] = [];
+	faux.setResponses(gateThenEcho(seen));
+	const { t, port } = await setup(faux);
+	await t.agent.channel.handleUpdate(textUpdate(CHAT, 1, "clean up", { threadId: 11 }));
+	const { asked, taskId } = await question(t, port, `${CHAT}:11`);
+	assert.equal(asked.threadId, 11);
+	const yes = approvalData(taskId as never, true);
+	const lost = callbackUpdate(CHAT, asked.id, yes, { queryId: "lost" });
+	assert.ok(lost.callback_query?.message);
+	lost.callback_query.message = { chat: lost.callback_query.message.chat, date: 0, message_id: asked.id };
+	await t.agent.channel.handleUpdate(lost);
+	await t.agent.channel.handleUpdate(callbackUpdate(CHAT, asked.id, yes, { threadId: 12, queryId: "other" }));
+	assert.deepEqual(port.answeredQueries, ["lost", "other"]);
+	await t.agent.channel.handleUpdate(
+		callbackUpdate(CHAT, asked.id, approvalData(taskId as never, false), { threadId: 11 }),
+	);
+	const result = await waitFor(() => port.created(CHAT).find((m) => m.text.startsWith("gate:")));
+	assert.match(result.text, /^gate: denied/);
+	assert.equal(result.threadId, 11);
+});
 
 for (const allow of [true, false]) {
 	test(`T-approval-${allow ? "approve" : "deny"}: a tap wakes the parked call with the decision`, async () => {

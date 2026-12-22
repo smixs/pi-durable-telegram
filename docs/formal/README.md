@@ -19,6 +19,19 @@ delay calculation; `test/integration/auth-retry.test.ts` checks real generation 
 SQLite reopens, successful rotation and stopping a sleeping retry. `test/example/install.test.ts` packs and installs
 the package in a clean npm project, checks all four fixes, idempotence and rejection of an unexpected upstream file.
 
+## Private topics
+
+`PdtTopics.tla` explores admission, execution and completion of two ordered turns in each of two topics, with an
+optional stop of A. The stop may race with any of those operations. It preserves both queues and the active run in B.
+Under fair progress all admitted turns finish or are explicitly stopped. The model assumes a validated stop and
+abstracts transport, restarts and steering. See `test/integration/topics.test.ts` for two live queues, draft identity,
+restart and callback routing. Routing tests here and in `topic-plugins`, `telegram-topics` and property `topics`
+are adapted from @dandreevv's PR #4 (ed120e6).
+
+Run `tlc -workers 1 -config docs/formal/PdtTopics.cfg docs/formal/PdtTopics.tla`. Substitute `PdtTopics-shared.cfg`
+for a shared queue (`SeparateQueues`), `PdtTopics-both.cfg` for a chat-wide abort (`OnlyAStops`), or
+`PdtTopics-drop.cfg` for losing queued work (`Conserved`).
+
 ## Withdrawn inputs
 
 `PdtWithdrawn.tla` separates a conversation abort (`/new`) from a run stop (`/stop`). An input can be admitted
