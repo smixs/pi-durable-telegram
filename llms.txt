@@ -12,7 +12,7 @@ Key facts:
 - Telegram: private chats with allow-listed user ids only; streaming answers by editing one message; durable steering while busy; commands `/new`, `/stop`, `/compact`, `/status`, `/help`.
 - Input: nothing an allowed user sends is refused. Photos, documents, videos, animations and stickers up to 20 MB are saved to `<workdir>/inbox/` and the agent gets the path; a file that cannot be fetched and messages without text or a file (location, contact, poll) are described to the agent; the agent sends files back (up to 50 MB) with `telegram_send_file`; voice notes transcribed with Deepgram nova-3 when `DEEPGRAM_API_KEY` is set.
 - Tools: `bash`, `read` (text and images), `write`, `edit` in `PI_WORKDIR` under the service user; secrets are stripped from the shell environment.
-- Plugins (off by default, `PI_PLUGINS`): `search` (`web_search` over Tavily, Exa, Brave or Parallel), `mcp` (MCP servers from `.mcp.json`), `skills` (lists `SKILL.md` files for the agent to read), or your own from a folder or npm.
+- Plugins (off by default, `PI_PLUGINS`): `search` (`web_search` over Tavily, Exa, Brave or Parallel), `mcp` (MCP servers from `.mcp.json`), `skills` (lists `SKILL.md` files for the agent to read), `model` (`/model` per chat), or your own from a folder or npm.
 - Durability: completed model turns, tool calls and Telegram delivery checkpoints are persisted; live partials may trail by up to one second; redelivered Telegram updates are deduplicated; a data-directory lock keeps one owner per storage.
 
 ## Docs
@@ -21,7 +21,7 @@ Key facts:
 - [README in Russian](https://github.com/smixs/pi-durable-telegram/blob/main/README.ru.md)
 - [Install, update, remove](https://github.com/smixs/pi-durable-telegram/blob/main/docs/install.md): what the installer does, manual install, exit codes
 - [Configuration](https://github.com/smixs/pi-durable-telegram/blob/main/docs/configuration.md): every environment variable
-- [Plugins](https://github.com/smixs/pi-durable-telegram/blob/main/docs/plugins.md): web search, MCP, skills, helpers, reminders and writing your own
+- [Plugins](https://github.com/smixs/pi-durable-telegram/blob/main/docs/plugins.md): web search, MCP, skills, helpers, reminders, per-chat model switch and writing your own
 - [How it works](https://github.com/smixs/pi-durable-telegram/blob/main/docs/how-it-works.md): architecture, features in detail, what happens on each failure
 - [Security in detail](https://github.com/smixs/pi-durable-telegram/blob/main/docs/security.md) and the [security policy](https://github.com/smixs/pi-durable-telegram/blob/main/SECURITY.md)
 - [Library API and development](https://github.com/smixs/pi-durable-telegram/blob/main/docs/library.md)

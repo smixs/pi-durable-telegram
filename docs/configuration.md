@@ -9,7 +9,8 @@ variables win over the file). Invalid values stop the daemon at start with one l
 | `TELEGRAM_ALLOWED_USER_IDS` | yes | | Comma-separated Telegram user ids allowed to use the bot |
 | `PI_PROVIDER` | no | pi's default, else `anthropic` | pi-ai provider id |
 | `PI_MODEL` | no | pi's default, else `claude-opus-5-5` | Model id of the provider; with `PI_PROVIDER=anthropic`, select `claude-opus-5-6` or `claude-sonnet-5-6` from the built-in catalog |
-| `PI_FALLBACK_MODELS` | no | unset | Ordered fallback list for ordinary Telegram chats, e.g. `anthropic/claude-sonnet-5-6@high`; comma-separated `provider/model[@thinking]` entries. Each candidate needs its own provider credentials. |
+| `PI_FALLBACK_MODELS` | no | unset | Ordered fallback list for ordinary Telegram chats, e.g. `anthropic/<model>@high`; comma-separated `provider/model[@thinking]` entries. Each candidate needs its own provider credentials. |
+| `PI_MODEL_CHOICES` | when `model` is enabled | | `model` plugin: comma-separated `[Label=]provider/model[@thinking]` choices for `/model`; without `@thinking` the service thinking level is used |
 | `PI_MODEL_FIRST_CHUNK_MS` | no | `90000` | Maximum silence before the first nonempty provider delta; set in the daemon's process environment |
 | `PI_MODEL_NEXT_CHUNK_MS` | no | `45000` | Maximum silence between nonempty provider deltas; set in the daemon's process environment |
 | `PI_THINKING` | no | pi's default, else `high` | `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`; checked against the model |
@@ -29,7 +30,7 @@ variables win over the file). Invalid values stop the daemon at start with one l
 | `TELEGRAM_API_ROOT` | no | `https://api.telegram.org` | Bot API server (for a local Bot API server) |
 | `TELEGRAM_RICH` | no | `auto` | `auto`: answers are rich messages (tables, task lists, folds, buttons) streamed as native drafts with a stop button; `never`: Telegram HTML messages streamed by editing one message |
 | `PI_LOG_LEVEL` | no | `info` | `debug`, `info`, `warn` or `error` |
-| `PI_PLUGINS` | no | none | Comma-separated plugins to load: `search`, `mcp`, `skills`, `helpers`, `reminders`, `history`, `approval`, a path (absolute, `~` or relative to `PI_WORKDIR`) or an npm package installed in `<PI_DATA_DIR>/plugins`; see [plugins](plugins.md) |
+| `PI_PLUGINS` | no | none | Comma-separated plugins to load: `search`, `mcp`, `skills`, `helpers`, `reminders`, `model`, `history`, `approval`, a path (absolute, `~` or relative to `PI_WORKDIR`) or an npm package installed in `<PI_DATA_DIR>/plugins`; see [plugins](plugins.md) |
 | `PI_SEARCH_PROVIDER` | no | first key found | `search` plugin: `tavily`, `exa`, `brave` or `parallel` |
 | `TAVILY_API_KEY` | no | | `search` plugin: Tavily key |
 | `EXA_API_KEY` | no | | `search` plugin: Exa key |

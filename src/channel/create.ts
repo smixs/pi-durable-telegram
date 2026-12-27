@@ -169,6 +169,13 @@ type LifecycleDeps = {
 	hooks: ChannelHookSet;
 };
 
+function commandSpecs(hooks: ChannelHookSet) {
+	return [
+		...COMMANDS,
+		...hooks.commands().map((command) => ({ command: command.command, description: command.description })),
+	];
+}
+
 const DRAIN_MS = 5000;
 
 class Lifecycle {
@@ -197,7 +204,7 @@ class Lifecycle {
 		});
 		const changed = await rt.directory.reconfigureAll(context);
 		if (changed > 0) this.#d.log.info("chats_reconfigured", { count: changed });
-		await this.#d.port.setMyCommands(COMMANDS).catch((error: unknown) => {
+		await this.#d.port.setMyCommands(commandSpecs(this.#d.hooks)).catch((error: unknown) => {
 			this.#d.log.warn("set_commands_failed", telegramErrorSummary(error));
 		});
 		harness.resume();
@@ -222,7 +229,7 @@ class Lifecycle {
 		const defaults = { model: options.model, thinkingLevel: options.thinkingLevel, cwd: options.workdir };
 		return {
 			harness,
-			directory: new ConversationDirectory(harness, defaults),
+			directory: new ConversationDirectory(harness, defaults, (id, context) => this.#d.hooks.chatModel(id, context)),
 			port,
 			log,
 			allowed: new Set(options.allowedUserIds),
@@ -231,6 +238,8 @@ class Lifecycle {
 			hooks: this.#d.hooks,
 			models: options.models,
 			model: options.model,
+			thinkingLevel: options.thinkingLevel,
+			rich: options.rich === true,
 			downloadLimit: options.limits?.downloadBytes ?? DOWNLOAD_LIMIT_BYTES,
 			deliver: this.#d.deliver,
 			compactReport: this.#d.compactReport,

@@ -27,6 +27,7 @@ import { runStop } from "./commands/stop.ts";
 import { Buttons, buttonMessageKey, messageKey, topic } from "./docs.ts";
 import { draftScope } from "./draft-stop.ts";
 import { admit, type DuplicateReason, knownAs } from "./intake.ts";
+import { detachPluginCommand } from "./plugin-commands.ts";
 import { forwardMarker } from "./provenance.ts";
 import { type ChannelRuntime, type MessageScope, reply } from "./scope.ts";
 import { handleTap } from "./tap.ts";
@@ -65,7 +66,7 @@ async function route(rt: ChannelRuntime, update: Update): Promise<void> {
 		rt.log.info("update_ignored", access.fields);
 		return;
 	}
-	if (update.callback_query !== undefined) return handleTap(rt, update.callback_query);
+	if (update.callback_query !== undefined) return handleTap(rt, update.callback_query, update.update_id);
 	const stopped = update.stopped_message_generation;
 	if (stopped !== undefined) return stopFromDraft(rt, access.chatId, stopped, update.update_id);
 	const message = update.message;
@@ -135,10 +136,13 @@ async function runCommand(scope: MessageScope, input: MessageInput, name: string
 			return detach(scope, "stop", () => runStop(scope, args));
 		case "compact":
 			return detach(scope, "compact", () => runCompact(scope, args));
-		default:
+		default: {
+			const command = scope.rt.hooks.command(name);
+			if (command !== undefined) return detachPluginCommand(scope, command, args);
 			// Unknown commands go to the model as text: skills and prompts often use their own slash words.
 			await submitContent(input, scope.message.text ?? `/${name}`);
 			return;
+		}
 	}
 }
 

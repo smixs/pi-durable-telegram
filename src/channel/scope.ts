@@ -1,4 +1,4 @@
-import type { Models } from "@earendil-works/pi-ai";
+import type { Models, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { Conversation, Harness, ModelRef } from "@earendil-works/pi-durable";
 import type { Message } from "grammy/types";
 import type { CompactReportTask } from "../delivery/compact-report.ts";
@@ -26,6 +26,9 @@ export type ChannelRuntime = {
 	readonly hooks: ChannelHookSet;
 	readonly models: Models | undefined;
 	readonly model: ModelRef;
+	readonly thinkingLevel: ModelThinkingLevel;
+	/** Rich answers and command replies may carry buttons. */
+	readonly rich: boolean;
 	readonly downloadLimit: number;
 	readonly deliver: DeliverTask;
 	readonly compactReport: CompactReportTask;

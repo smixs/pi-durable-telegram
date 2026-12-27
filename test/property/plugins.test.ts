@@ -28,7 +28,7 @@ test("P-plugin-list: items are trimmed, unique, non-empty, in first-appearance o
 	});
 });
 
-const BUILTINS = ["search", "mcp", "skills", "helpers", "reminders"];
+const BUILTINS = ["search", "mcp", "skills", "helpers", "reminders", "model", "history", "approval"];
 const segment = fc.stringMatching(/^[a-z0-9][a-z0-9._-]{0,10}$/);
 
 test("P-plugin-kind: built-ins, scoped and plain npm names, paths and junk are told apart", (t) => {

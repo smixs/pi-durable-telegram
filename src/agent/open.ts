@@ -136,7 +136,14 @@ export async function openAgent(config: Config, deps: OpenAgentDeps = {}): Promi
 	registry.install(channel.extension);
 	const startLanes = prepareLanes(env, registry, { piWorkdir: config.workdir, log, activity: laneBot.activity });
 	registry.install(defineExtension({ name: "lane-bot", tasks: [laneBot.task, laneBot.activity.task] }));
-	registry.install(createMainModelFallbackExtension(config, models, () => harness));
+	registry.install(
+		createMainModelFallbackExtension(
+			config,
+			models,
+			() => harness,
+			(id, context) => hooks.chatModel(id, context),
+		),
+	);
 	const snapshot = registry.snapshot();
 	const names = [...snapshot.installed(), ...snapshot.tools().map((entry) => entry.tool)].map((x) => x.name);
 	const taken = new Set([...names, ...snapshot.sections().map((entry) => `section:${entry.section.key}`)]);
@@ -155,6 +162,7 @@ export async function openAgent(config: Config, deps: OpenAgentDeps = {}): Promi
 		dataDir: config.dataDir,
 		log,
 		models,
+		configuredModel: { model: ref, thinkingLevel: selected.thinkingLevel },
 		now,
 		channel: (registered: Parameters<ChannelHookSet["register"]>[0]) => hooks.register(registered),
 		onHarness: (ready: (opened: Harness) => void) => harnessReady.push(ready),

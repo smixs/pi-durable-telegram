@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Add the built-in `model` plugin: `/model` shows the choices in `PI_MODEL_CHOICES`, switches the model of the
+  current chat or topic without a service restart, and stores the choice durably across restarts and `/new`.
+- Add channel hooks for plugin commands and per-chat model selection. Plugin commands appear in Telegram's command
+  list and `/help`; command buttons can run only under command replies, never under buttons drawn by the agent.
+- A chat's selected model is tried before the configured fallback chain; without a selection the fallback behavior is
+  unchanged.
+
 ## 0.4.3 (2026-12-22)
 
 - Separate conversations and queues for private topics on the main bot, with the old chat and history unchanged.

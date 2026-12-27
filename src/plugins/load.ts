@@ -3,8 +3,8 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Context } from "@earendil-works/chord/context";
-import type { MutableModels } from "@earendil-works/pi-ai";
-import type { ConversationId, Extension, Harness } from "@earendil-works/pi-durable";
+import type { ModelThinkingLevel, MutableModels } from "@earendil-works/pi-ai";
+import type { ConversationId, Extension, Harness, ModelRef } from "@earendil-works/pi-durable";
 import type { ChannelHooks } from "../channel/hooks.ts";
 import { errorSummary, type Logger } from "../runtime/log.ts";
 import type { TelegramPort } from "../telegram/port.ts";
@@ -17,6 +17,8 @@ export type PluginContext = {
 	readonly log: Logger;
 	/** The model catalog generation uses: a plugin may register another provider. */
 	readonly models: MutableModels;
+	/** The model and thinking level configured for the service. */
+	readonly configuredModel: { readonly model: ModelRef; readonly thinkingLevel: ModelThinkingLevel };
 	/** The harness clock. */
 	readonly now: () => number;
 	/** The channel's Telegram transport, and whether answers are rich messages (buttons) or HTML. */
@@ -54,6 +56,7 @@ const BUILTIN: Record<string, () => Promise<{ default: unknown }>> = {
 	skills: () => import("./skills.ts"),
 	helpers: () => import("./helpers.ts"),
 	reminders: () => import("./reminders/index.ts"),
+	model: () => import("./model.ts"),
 	history: () => import("./history/index.ts"),
 	approval: () => import("./approval.ts"),
 };
