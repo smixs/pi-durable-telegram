@@ -7,7 +7,7 @@ import { APPROVAL_KEY, ApprovalDecision, parseApprovalData } from "./approval.ts
 import { routable, topicId } from "./classify.ts";
 import { Buttons, buttonMessageKey, ChatInfo, CommandMessages, rememberButtons, topic } from "./docs.ts";
 import { admit } from "./intake.ts";
-import { commandData, detachPluginCommand } from "./plugin-commands.ts";
+import { commandData, commandMessagesRecorded, detachPluginCommand } from "./plugin-commands.ts";
 import type { ChannelRuntime } from "./scope.ts";
 
 const CONTEXT_CHARS = 1500;
@@ -72,6 +72,7 @@ async function commandTap(rt: ChannelRuntime, input: CommandTapInput): Promise<b
 	const parsed = commandData(input.data);
 	const command = parsed === undefined ? undefined : rt.hooks.command(parsed.name);
 	if (parsed === undefined || command === undefined) return false;
+	await commandMessagesRecorded(rt, input.conversation.id);
 	const key = buttonMessageKey({ chatId: input.chatId }, input.messageId);
 	const owned = (await rt.harness.snapshot(CommandMessages, input.conversation.id, BG))?.messages[String(key)] === true;
 	if (!owned) return false;

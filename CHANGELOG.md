@@ -8,6 +8,8 @@
   list and `/help`; command buttons can run only under command replies, never under buttons drawn by the agent.
 - Long `/help`, `/start` and plugin command replies are sent as several messages instead of being rejected by
   Telegram.
+- A tap on a command button that arrives while its menu is still being recorded now runs the command instead of
+  reaching the model.
 - A chat's selected model is tried before the configured fallback chain; without a selection the fallback behavior is
   unchanged.
 

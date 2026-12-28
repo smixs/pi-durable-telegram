@@ -1,4 +1,5 @@
 import { BACKGROUND_CONTEXT as BG } from "@earendil-works/chord/context";
+import type { ConversationId } from "@earendil-works/pi-durable";
 import { splitPlain } from "../format/chunk.ts";
 import { splitRich, stripButtons } from "../format/rich.ts";
 import { isFatalHarnessError } from "../runtime/fatal.ts";
@@ -7,7 +8,7 @@ import { telegramErrorSummary } from "../telegram/errors.ts";
 import { buttonMessageKey, CommandMessages, rememberCommandMessage, topic } from "./docs.ts";
 import type { ChannelCommand, ChannelCommandContext } from "./hooks.ts";
 import { recordKey } from "./intake.ts";
-import type { CommandScope } from "./scope.ts";
+import type { ChannelRuntime, CommandScope } from "./scope.ts";
 
 /** Parse callback data that addresses a plugin command: `/<command> <args>`. */
 export function commandData(data: string): { name: string; args: string } | undefined {
@@ -45,10 +46,29 @@ export async function runPluginCommand(scope: CommandScope, command: ChannelComm
 async function replyFromCommand(scope: CommandScope, markdown: string): Promise<void> {
 	const parts = scope.rt.rich ? splitRich(markdown) : splitPlain(stripButtons(markdown));
 	try {
-		for (const [index, part] of parts.entries()) await sendPart(scope, part, index === 0);
+		for (const [index, part] of parts.entries()) await whileRecording(scope, sendPart(scope, part, index === 0));
 	} catch (error) {
 		scope.rt.log.warn("command_reply_failed", { chat: scope.chatId, ...telegramErrorSummary(error) });
 	}
+}
+
+/**
+ * A tap can arrive before the message under it is allow-listed: Telegram shows the message first, the send answer and
+ * the commit follow. The pending send is kept so that such a tap waits for it.
+ */
+async function whileRecording(scope: CommandScope, work: Promise<void>): Promise<void> {
+	scope.rt.recording.set(work, scope.conversation.id);
+	try {
+		await work;
+	} finally {
+		scope.rt.recording.delete(work);
+	}
+}
+
+/** Resolves once the conversation's command messages that were being sent are recorded, or have failed. */
+export async function commandMessagesRecorded(rt: ChannelRuntime, conversationId: ConversationId): Promise<void> {
+	const pending = [...rt.recording].filter(([, id]) => id === conversationId).map(([work]) => work);
+	await Promise.allSettled(pending);
 }
 
 /** Send one message of a command answer and allow-list it for command button taps. */

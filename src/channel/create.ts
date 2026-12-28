@@ -249,6 +249,7 @@ class Lifecycle {
 			startedAt: Date.now(),
 			version: packageVersion(),
 			track: (work) => this.#track(work),
+			recording: new Map(),
 			onFatal: this.#d.onFatal,
 			now: () => new Date(),
 			plugins,

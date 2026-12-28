@@ -1,5 +1,5 @@
 import type { Models, ModelThinkingLevel } from "@earendil-works/pi-ai";
-import type { Conversation, Harness, ModelRef } from "@earendil-works/pi-durable";
+import type { Conversation, ConversationId, Harness, ModelRef } from "@earendil-works/pi-durable";
 import type { Message } from "grammy/types";
 import type { CompactReportTask } from "../delivery/compact-report.ts";
 import type { DeliverTask } from "../delivery/task.ts";
@@ -38,6 +38,8 @@ export type ChannelRuntime = {
 	readonly version: string;
 	/** Keep a detached operation alive until shutdown drains it. */
 	readonly track: (work: Promise<unknown>) => void;
+	/** Command messages being sent and not yet allow-listed, each with its conversation. */
+	readonly recording: Map<Promise<unknown>, ConversationId>;
 	readonly onFatal: FatalHandler;
 	readonly now: () => Date;
 	readonly plugins: PluginReport;

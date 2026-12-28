@@ -468,3 +468,41 @@ test("/help and /start split a long plugin command list", async () => {
 		await cleanup();
 	}
 });
+
+test("plugin commands: a tap that outruns the record of its menu still runs the command", async () => {
+	const faux = multiFaux();
+	const { dir, cleanup } = await tempDir();
+	const port = new FakeTelegram();
+	let release = () => {};
+	const answer = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	const send = port.sendMessage.bind(port);
+	// Telegram shows the menu at once; the answer to sendMessage, and so the record, comes later.
+	port.sendMessage = async (chatId, text, options, signal) => {
+		const id = await send(chatId, text, options, signal);
+		if (text.includes("Choose a model")) await answer;
+		return id;
+	};
+	const { t } = await setup(faux, { dir, port });
+	try {
+		await t.agent.channel.handleUpdate(textUpdate(CHAT, 1, "/model"));
+		const menu = await waitFor(() => port.created(CHAT).find((m) => m.text.includes("Choose a model")), {
+			what: "menu",
+		});
+		const data = /data="(\/model 0:[a-f0-9]{8})"/.exec(menu.text)?.[1];
+		assert.ok(data);
+		const tap = t.agent.channel.handleUpdate(callbackUpdate(CHAT, menu.id, data, { queryId: "early" }));
+		await sleep(150);
+		release();
+		await tap;
+		await waitFor(() => port.textsIn(CHAT).some((text) => text.includes("This chat now uses Fast")), {
+			what: "command from the early tap",
+		});
+		assert.equal(faux.state.callCount, 0, "the tap did not reach the model");
+	} finally {
+		release();
+		await t.close();
+		await cleanup();
+	}
+});
