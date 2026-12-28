@@ -165,7 +165,8 @@ PI_MODEL_CHOICES=Fast=anthropic/<model>@high,anthropic/<other-model>
 
 An item is `[Label=]provider/model[@thinking]`; a model id may contain `/`, `:` and `.`. Without `@thinking` the
 service's configured thinking level is used. An unlabelled item is named as written. Duplicate model entries are kept
-once; malformed items, repeated labels and the reserved label `Default` are reported in `/status` by position, and the
+once; malformed items, repeated labels, the reserved label `Default` and labels shaped like button data
+(`0:deadbeef`, `default:deadbeef`) are reported in `/status` by position, and the
 rest still load. With no usable item the plugin does not load and says why. No model is hard-coded:
 any provider/model pi-ai can catalog may be listed, and another provider needs its own credentials.
 

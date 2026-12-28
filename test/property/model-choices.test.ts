@@ -71,3 +71,24 @@ test("registering hooks keeps what a class instance inherits from its prototype"
 	set.register(new Quiet());
 	assert.equal(set.asksQuiet, true);
 });
+
+test("parseModelChoices property: a label shaped like button data is refused", (t) => {
+	const code = fc.stringMatching(/^[a-f0-9]{8}$/);
+	const prefix = fc.oneof(fc.nat().map(String), fc.constantFrom("default", "Default", "DEFAULT"));
+	check(
+		t,
+		fc.tuple(prefix, code),
+		([head, hash]) => {
+			const parsed = parseModelChoices(`${head}:${hash}=one/a`, "off");
+			assert.deepEqual(parsed.choices, []);
+			assert.match(parsed.problems[0] ?? "", /button code/);
+			return true;
+		},
+		100,
+	);
+});
+
+test("parseModelChoices: labels that only resemble button data are kept", () => {
+	const parsed = parseModelChoices("0:DEADBEEF=one/a, 0:deadbee=one/b, v1:deadbeef=one/c", "off");
+	assert.equal(parsed.choices.length, 3);
+});

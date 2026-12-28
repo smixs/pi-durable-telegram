@@ -48,10 +48,14 @@ export function parseModelChoices(value: string | undefined, fallbackThinking: M
 	return { choices, problems };
 }
 
+/** What `/model` reads as a button's data, so a label of this shape could never be selected. */
+const BUTTON_CODE = /^(\d+|[Dd][Ee][Ff][Aa][Uu][Ll][Tt]):[a-f0-9]{8}$/;
+
 /** Adds the choice unless it repeats one; answers why its label cannot be used. */
 function addChoice(choices: ModelChoice[], added: ModelChoice): string | undefined {
 	if (choices.some((choice) => sameChoice(choice, added))) return undefined;
 	if (added.label.toLowerCase() === "default") return 'the label "default" is reserved';
+	if (BUTTON_CODE.test(added.label)) return "the label looks like a button code";
 	if (choices.some((choice) => choice.label === added.label)) return "the label is already used";
 	choices.push(added);
 	return undefined;
