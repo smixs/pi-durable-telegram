@@ -166,26 +166,27 @@ PI_MODEL_CHOICES=Fast=anthropic/<model>@high,anthropic/<other-model>
 An item is `[Label=]provider/model[@thinking]`; a model id may contain `/`, `:` and `.`. Without `@thinking` the
 service's configured thinking level is used. An unlabelled item is named as written. Duplicate model entries are kept
 once; malformed items, repeated labels, the reserved label `Default` and labels shaped like button data
-(`0:deadbeef`, `default:deadbeef`) are reported in `/status` by position, and the
-rest still load. With no usable item the plugin does not load and says why. No model is hard-coded:
-any provider/model pi-ai can catalog may be listed, and another provider needs its own credentials.
+(`0:deadbeef`, `default:deadbeef`) are reported in `/status` by position, and the rest still load. With no usable item
+the plugin does not load and says why. No model is hard-coded: any provider/model pi-ai can catalog may be listed, and
+another provider needs its own credentials.
 
 - Choosing a button (or typing `/model <label>`, `/model provider/model` or `/model default`) revalidates the model at
   that moment: the catalog must know it, its thinking level must be supported, and `login` for its provider must be
   present. `provider/model` without `@thinking` picks the listed entry at the configured level, else the only listed
-  entry of that model; with several, send a label or add `@thinking`. A successful choice is stored durably for that chat or topic, applies from the next model request, and
-  survives restart and `/new`. `Default` removes the choice and returns to `PI_PROVIDER`/`PI_MODEL`/`PI_THINKING`. While
-  that model is unavailable, the chat takes the model the service started on (the first available fallback) and the
-  answer says so; `PI_FALLBACK_MODELS` then moves it back once the configured model works.
+  entry of that model; with several, send a label or add `@thinking`. A successful choice is stored durably for that
+  chat or topic, applies from the next model request, and survives restart and `/new`. `Default` removes the choice and
+  returns to `PI_PROVIDER`/`PI_MODEL`/`PI_THINKING`. While that model is unavailable, the chat takes the model the
+  service started on (the first available fallback) and the answer says so; `PI_FALLBACK_MODELS` then moves it back once
+  the configured model works.
 - Callback data carries an index and a short hash of the configured list, so an old button cannot select a different
   model after the list changes. A button drawn by the agent itself never runs `/model`; it is passed to the model like
   any other button.
 - At startup a stored choice that is no longer listed, catalogued, supported or authenticated is ignored and the chat
   returns to the configured model. Turning the plugin off ignores stored choices too.
 - With `PI_FALLBACK_MODELS`, the chat's choice is tried before the configured primary and fallback chain; without
-  it a chosen model never falls back to another one. Machine
-  lanes and the staff lane keep their models; `/model` does not switch them. A helper started in a chat runs on
-  that chat's model unless `PI_HELPER_MODEL` is set.
+  it a chosen model never falls back to another one. Machine lanes and the staff
+  lane keep their models; `/model` does not switch them. A helper started in a chat runs on that chat's model unless
+  `PI_HELPER_MODEL` is set.
 - A command and its answer stay in the same topic. Redelivered commands and callback queries run once.
 
 ## Approval by button: `approval`

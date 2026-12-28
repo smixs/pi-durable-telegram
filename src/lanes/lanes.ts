@@ -372,9 +372,10 @@ export class Lanes {
 	}
 
 	/**
-	 * The staff-lane conversation, created once (`lane.map`) with the service's model and thinking level (never a chat's own
-	 * choice) and its own dedicated workdir (`PI_LANES_SH_WORKDIR`, never pi's workdir). A first Telegram contact can use configured defaults before pi
-	 * has any chats. Machine inputs retain their existing requirement for a pi conversation.
+	 * The staff-lane conversation, created once (`lane.map`) with the service's model and thinking level (never a chat's
+	 * own choice) and its own dedicated workdir (`PI_LANES_SH_WORKDIR`, never pi's workdir). A first Telegram contact can
+	 * use configured defaults before pi has any chats. Machine inputs retain their existing requirement for a pi
+	 * conversation.
 	 */
 	async shConversation(context: Context = BG, defaults?: AgentDefaults): Promise<ConversationId> {
 		const { harness } = this.#o;
