@@ -211,6 +211,7 @@ export async function openAgent(config: Config, deps: OpenAgentDeps = {}): Promi
 		config,
 		now: deps.now,
 		stopTimeoutMs: staffStopTimeoutMs,
+		defaults,
 	});
 	if (lanes !== undefined) await lanes.prepareOnOpen(BG).catch(failed);
 	return { harness, models, channel, config, plugins, ...optional({ lanes, laneBot: laneBot.open(harness, lanes) }) };

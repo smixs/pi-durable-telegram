@@ -90,6 +90,8 @@ export type LanesOptions = {
 	/** The chat (and so the conversation) of the pi lane. */
 	readonly piChat: number;
 	readonly activity?: boolean;
+	/** The service's model for a new staff lane: pi's chat may run a model of its own choice. Default: pi's. */
+	readonly defaults?: AgentDefaults;
 	/** Dedicated working directory of the staff-lane conversation (required, distinct from pi's workdir). */
 	readonly shWorkdir: string;
 	/** pi's working directory, used to guarantee the staff lane never shares it. */
@@ -370,8 +372,8 @@ export class Lanes {
 	}
 
 	/**
-	 * The staff-lane conversation, created once (`lane.map`) with pi's model and thinking level and its own dedicated workdir
-	 * (`PI_LANES_SH_WORKDIR`, never pi's workdir). A first Telegram contact can use configured defaults before pi
+	 * The staff-lane conversation, created once (`lane.map`) with the service's model and thinking level (never a chat's own
+	 * choice) and its own dedicated workdir (`PI_LANES_SH_WORKDIR`, never pi's workdir). A first Telegram contact can use configured defaults before pi
 	 * has any chats. Machine inputs retain their existing requirement for a pi conversation.
 	 */
 	async shConversation(context: Context = BG, defaults?: AgentDefaults): Promise<ConversationId> {
@@ -395,9 +397,10 @@ export class Lanes {
 			const map = await tx.doc(LaneMap);
 			if (map.sh !== undefined) return map.sh as ConversationId;
 			const created = await tx.createConversation({ ownership: { kind: "ownerless" } });
+			const source = this.#o.defaults ?? pi;
 			await configure(tx, created.id, {
-				...(pi.model === undefined ? {} : { model: pi.model }),
-				...(pi.thinkingLevel === undefined ? {} : { thinkingLevel: pi.thinkingLevel }),
+				...(source.model === undefined ? {} : { model: source.model }),
+				...(source.thinkingLevel === undefined ? {} : { thinkingLevel: source.thinkingLevel }),
 				cwd: shWorkdir,
 			});
 			if (this.#o.activity) await this.#enableActivityTool(tx, created.id);
@@ -1046,6 +1049,7 @@ export function openLanes(
 		now?: (() => number) | undefined;
 		stopTimeoutMs?: number | undefined;
 		activity?: boolean | undefined;
+		defaults?: AgentDefaults | undefined;
 	},
 ): Lanes {
 	const shWorkdir = resolveShWorkdir(env, deps.config.workdir, deps.log);
@@ -1060,6 +1064,7 @@ export function openLanes(
 		...(producersPath ? { producersPath } : {}),
 		piChat: Number(env.PI_LANES_PI_CHAT ?? deps.config.allowedUserIds[0]),
 		activity: deps.activity === true,
+		...(deps.defaults === undefined ? {} : { defaults: deps.defaults }),
 		shWorkdir,
 		piWorkdir: deps.config.workdir,
 		stuckMinutes: Number(env.PI_LANES_STUCK_MIN ?? 30),

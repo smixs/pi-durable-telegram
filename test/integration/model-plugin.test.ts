@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { BACKGROUND_CONTEXT as BG } from "@earendil-works/chord/context";
-import { type FauxProviderHandle, fauxAssistantMessage } from "@earendil-works/pi-ai";
+import { type FauxProviderHandle, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import { ChatMap } from "../../src/channel/docs.ts";
 import { CHAT, newFaux, startTestAgent, type TestAgent, tempDir } from "../helpers/agent.ts";
 import { sleep, waitFor } from "../helpers/env.ts";
@@ -534,6 +534,70 @@ test("model plugin: provider/model without @thinking picks the only listed level
 		});
 	} finally {
 		await two.t.close();
+		await cleanup();
+	}
+});
+
+test("model plugin: a staff lane created after /model keeps the service model", async () => {
+	const faux = multiFaux();
+	const { dir, cleanup } = await tempDir();
+	const port = new FakeTelegram();
+	const shWorkdir = join(dir, "sh-work");
+	await mkdir(shWorkdir);
+	const t = await startTestAgent({
+		dir,
+		faux,
+		port,
+		config: MODEL_CONFIG,
+		deps: { pluginEnv: { ...PLUGIN_ENV, PI_LANES: "1", PI_LANES_SH_WORKDIR: shWorkdir } },
+	});
+	try {
+		await t.agent.channel.handleUpdate(textUpdate(CHAT, 1, "/model Fast"));
+		await waitFor(() => port.textsIn(CHAT).some((text) => text.includes("This chat now uses Fast")), {
+			what: "selected",
+		});
+		const id = await t.agent.lanes?.shConversation();
+		assert.ok(id);
+		const staff = await (await t.agent.harness.conversation(id, BG))?.agent(BG);
+		assert.equal(`${staff?.model?.modelId}@${staff?.thinkingLevel}`, "faux-1@off");
+		assert.equal(await agentModel(t), "faux/faux-2@off");
+	} finally {
+		await t.close();
+		await cleanup();
+	}
+});
+
+test("model plugin: a helper of a switched chat runs on the chat's model", async () => {
+	const faux = multiFaux();
+	const calls: string[] = [];
+	faux.setResponses(
+		Array.from({ length: 4 }, () => (context, _options, _state, model) => {
+			const start = context.messages.at(-1)?.role === "user" && lastUserText(context.messages) === "delegate";
+			calls.push(model.id);
+			return start
+				? fauxAssistantMessage(fauxToolCall("helper", { task: "look" }), { stopReason: "toolUse" })
+				: fauxAssistantMessage("done");
+		}),
+	);
+	const { dir, cleanup } = await tempDir();
+	const port = new FakeTelegram();
+	const t = await startTestAgent({
+		dir,
+		faux,
+		port,
+		config: { ...MODEL_CONFIG, PI_PLUGINS: "model,helpers" },
+		deps: { pluginEnv: PLUGIN_ENV },
+	});
+	try {
+		await t.agent.channel.handleUpdate(textUpdate(CHAT, 1, "/model Fast"));
+		await waitFor(() => port.textsIn(CHAT).some((text) => text.includes("This chat now uses Fast")), {
+			what: "selected",
+		});
+		await t.agent.channel.handleUpdate(textUpdate(CHAT, 2, "delegate"));
+		await waitFor(() => calls.length >= 3, { what: "helper request" });
+		assert.deepEqual([...new Set(calls)], ["faux-2"]);
+	} finally {
+		await t.close();
 		await cleanup();
 	}
 });

@@ -183,8 +183,9 @@ any provider/model pi-ai can catalog may be listed, and another provider needs i
 - At startup a stored choice that is no longer listed, catalogued, supported or authenticated is ignored and the chat
   returns to the configured model. Turning the plugin off ignores stored choices too.
 - With `PI_FALLBACK_MODELS`, the chat's choice is tried before the configured primary and fallback chain; without
-  it a chosen model never falls back to another one. Helpers,
-  machine lanes and the staff lane keep their configured models; `/model` does not switch them.
+  it a chosen model never falls back to another one. Machine
+  lanes and the staff lane keep their models; `/model` does not switch them. A helper started in a chat runs on
+  that chat's model unless `PI_HELPER_MODEL` is set.
 - A command and its answer stay in the same topic. Redelivered commands and callback queries run once.
 
 ## Approval by button: `approval`

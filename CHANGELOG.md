@@ -10,6 +10,7 @@
   Telegram.
 - A tap on a command button that arrives while its menu is still being recorded now runs the command instead of
   reaching the model.
+- The staff lane is created with the service's model, not with the model the pi chat chose through `/model`.
 - A chat's selected model is tried before the configured fallback chain; without a selection the fallback behavior is
   unchanged.
 
