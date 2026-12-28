@@ -1,5 +1,6 @@
 import { BACKGROUND_CONTEXT as BG } from "@earendil-works/chord/context";
-import { stripButtons } from "../format/rich.ts";
+import { splitPlain } from "../format/chunk.ts";
+import { splitRich, stripButtons } from "../format/rich.ts";
 import { isFatalHarnessError } from "../runtime/fatal.ts";
 import { errorSummary } from "../runtime/log.ts";
 import { telegramErrorSummary } from "../telegram/errors.ts";
@@ -40,19 +41,25 @@ export async function runPluginCommand(scope: CommandScope, command: ChannelComm
 	await command.run(ctx);
 }
 
-/** Send a command answer and allow-list its message for command button taps. */
+/** Send a command answer, split to Telegram's limits; a part that fails ends the answer. */
 async function replyFromCommand(scope: CommandScope, markdown: string): Promise<void> {
+	const parts = scope.rt.rich ? splitRich(markdown) : splitPlain(stripButtons(markdown));
 	try {
-		const messageId = await scope.rt.port.sendMessage(scope.chatId, scope.rt.rich ? markdown : stripButtons(markdown), {
-			...topic(scope.threadId),
-			...(scope.messageId === undefined ? {} : { replyTo: scope.messageId }),
-			...(scope.rt.rich ? { rich: true } : {}),
-		});
-		const key = buttonMessageKey(scope, messageId);
-		await scope.conversation.commit(async (tx) => {
-			rememberCommandMessage(await tx.doc(CommandMessages, scope.conversation.id), key);
-		}, BG);
+		for (const [index, part] of parts.entries()) await sendPart(scope, part, index === 0);
 	} catch (error) {
 		scope.rt.log.warn("command_reply_failed", { chat: scope.chatId, ...telegramErrorSummary(error) });
 	}
+}
+
+/** Send one message of a command answer and allow-list it for command button taps. */
+async function sendPart(scope: CommandScope, text: string, first: boolean): Promise<void> {
+	const messageId = await scope.rt.port.sendMessage(scope.chatId, text, {
+		...topic(scope.threadId),
+		...(!first || scope.messageId === undefined ? {} : { replyTo: scope.messageId }),
+		...(scope.rt.rich ? { rich: true } : {}),
+	});
+	const key = buttonMessageKey(scope, messageId);
+	await scope.conversation.commit(async (tx) => {
+		rememberCommandMessage(await tx.doc(CommandMessages, scope.conversation.id), key);
+	}, BG);
 }

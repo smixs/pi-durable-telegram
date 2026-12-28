@@ -1,4 +1,5 @@
 import { BACKGROUND_CONTEXT as BG } from "@earendil-works/chord/context";
+import { splitPlain } from "../../format/chunk.ts";
 import type { BotCommandSpec } from "../../telegram/port.ts";
 import { recordKey } from "../intake.ts";
 import { type MessageScope, reply } from "../scope.ts";
@@ -16,14 +17,12 @@ export function helpText(voice: boolean, pluginCommands: readonly BotCommandSpec
 	].join("\n");
 }
 
-/** /start and /help: record the key, then reply once. */
+/** /start and /help: record the key, then reply, in several messages when plugin commands make the list long. */
 export async function runHelp(scope: MessageScope): Promise<void> {
 	if (!(await recordKey(scope.conversation, scope.key, BG, scope.updateId))) return;
-	await reply(
-		scope,
-		helpText(
-			scope.rt.stt !== undefined,
-			scope.rt.hooks.commands().map((command) => ({ command: command.command, description: command.description })),
-		),
+	const text = helpText(
+		scope.rt.stt !== undefined,
+		scope.rt.hooks.commands().map((command) => ({ command: command.command, description: command.description })),
 	);
+	for (const part of splitPlain(text)) await reply(scope, part);
 }

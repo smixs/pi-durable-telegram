@@ -6,6 +6,8 @@
   current chat or topic without a service restart, and stores the choice durably across restarts and `/new`.
 - Add channel hooks for plugin commands and per-chat model selection. Plugin commands appear in Telegram's command
   list and `/help`; command buttons can run only under command replies, never under buttons drawn by the agent.
+- Long `/help`, `/start` and plugin command replies are sent as several messages instead of being rejected by
+  Telegram.
 - A chat's selected model is tried before the configured fallback chain; without a selection the fallback behavior is
   unchanged.
 

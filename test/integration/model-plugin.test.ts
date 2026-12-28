@@ -376,3 +376,95 @@ test("model plugin: a startup fallback is not the configured model; /model defau
 		await cleanup();
 	}
 });
+
+/** `count` listed choices the catalog does not know, then one that works. */
+function longChoices(count: number): string {
+	const unknown = Array.from({ length: count }, (_, i) => `Choice${i}=faux/missing-${i}`);
+	return [...unknown, "Last=faux/faux-2"].join(",");
+}
+
+test("plugin commands: a plain menu over Telegram's limit is split, and every part takes command taps", async () => {
+	const faux = multiFaux();
+	const { dir, cleanup } = await tempDir();
+	const port = new FakeTelegram();
+	const { t } = await setup(faux, { dir, port, rich: false, choices: longChoices(150) });
+	try {
+		await t.agent.channel.handleUpdate(textUpdate(CHAT, 1, "/model"));
+		const last = await waitFor(() => port.created(CHAT).find((m) => m.text.includes("/model default —")), {
+			what: "end of the menu",
+		});
+		const parts = port.created(CHAT);
+		assert.ok(parts.length > 1);
+		assert.ok(parts.every((m) => m.text.length <= 4096));
+		const menu = parts.map((m) => m.text).join("\n");
+		for (let i = 0; i < 150; i++) assert.ok(menu.includes(`/model Choice${i} — faux/missing-${i}@off`), `${i}`);
+		assert.deepEqual(
+			parts.map((m) => m.replyTo !== undefined),
+			parts.map((_, index) => index === 0),
+		);
+
+		await sleep(100);
+		await t.agent.channel.handleUpdate(callbackUpdate(CHAT, last.id, "/model Last", { queryId: "last-part" }));
+		await waitFor(() => port.textsIn(CHAT).some((text) => text.includes("This chat now uses Last")), {
+			what: "tap on the last part",
+		});
+	} finally {
+		await t.close();
+		await cleanup();
+	}
+});
+
+test("plugin commands: a rich menu over the block limit is split between button rows", async () => {
+	const faux = multiFaux();
+	const { dir, cleanup } = await tempDir();
+	const port = new FakeTelegram();
+	const { t } = await setup(faux, { dir, port, choices: longChoices(450) });
+	try {
+		await t.agent.channel.handleUpdate(textUpdate(CHAT, 1, "/model"));
+		const last = await waitFor(() => port.created(CHAT).find((m) => m.text.includes(">Last</tg-button>")), {
+			what: "end of the menu",
+		});
+		const parts = port.created(CHAT);
+		assert.ok(parts.length > 1);
+		const lines = parts.flatMap((m) => m.text.split("\n")).filter((line) => line.includes("tg-button"));
+		assert.equal(lines.length, 452, "451 choices and Default");
+		assert.ok(lines.every((line) => /^<tg-button-row>.*<\/tg-button-row>$/.test(line)));
+
+		await sleep(100);
+		const data = /data="(\/model 450:[a-f0-9]{8})"/.exec(last.text)?.[1];
+		assert.ok(data);
+		await t.agent.channel.handleUpdate(callbackUpdate(CHAT, last.id, data, { queryId: "second-part" }));
+		await waitFor(() => port.textsIn(CHAT).some((text) => text.includes("This chat now uses Last")), {
+			what: "tap on the second part",
+		});
+	} finally {
+		await t.close();
+		await cleanup();
+	}
+});
+
+test("/help and /start split a long plugin command list", async () => {
+	const faux = multiFaux();
+	const { dir, cleanup } = await tempDir();
+	const port = new FakeTelegram();
+	try {
+		const plugin = join(dir, "many.mjs");
+		await writeFile(
+			plugin,
+			'export default (ctx) => { ctx.channel({ commands: Array.from({ length: 30 }, (_, i) => ({ command: "choice_" + i, description: "d".repeat(200), run: () => {} })) }); return { name: "many" }; };\n',
+		);
+		const t = await startTestAgent({ dir, faux, port, config: { PI_PLUGINS: plugin } });
+		for (const [id, command] of ["/help", "/start"].entries()) {
+			const before = port.created(CHAT).length;
+			await t.agent.channel.handleUpdate(textUpdate(CHAT, id + 1, command));
+			const parts = port.created(CHAT).slice(before);
+			assert.ok(parts.length > 1, command);
+			assert.ok(parts.every((m) => m.text.length <= 4096));
+			const help = parts.map((m) => m.text).join("\n");
+			for (let i = 0; i < 30; i++) assert.ok(help.includes(`/choice_${i} - ddd`), `${command} ${i}`);
+		}
+		await t.close();
+	} finally {
+		await cleanup();
+	}
+});

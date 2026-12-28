@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import fc from "fast-check";
-import { splitForTelegram, TELEGRAM_TEXT_LIMIT } from "../../src/format/chunk.ts";
+import { splitForTelegram, splitPlain, TELEGRAM_TEXT_LIMIT } from "../../src/format/chunk.ts";
 import { escapeHtml } from "../../src/format/escape.ts";
 import { ALLOWED_TAGS, isBalanced, markdownToTelegramHtml } from "../../src/format/markdown-html.ts";
 import { check } from "../helpers/property.ts";
@@ -141,4 +141,15 @@ test("markdown examples", () => {
 	);
 	assert.equal(markdownToTelegramHtml("```\nraw\n", { autoCloseFence: false }), "```\nraw\n");
 	assert.equal(markdownToTelegramHtml("**a _b** c_"), "<b>a _b</b> c_");
+});
+
+test("splitPlain keeps every part within the limit and loses nothing but the whitespace at cuts", (t) => {
+	const text = fc.array(fc.oneof(fragments, words), { maxLength: 60 }).map((parts) => parts.join(""));
+	check(t, fc.tuple(text, fc.integer({ min: 2, max: 80 })), ([source, limit]) => {
+		const parts = splitPlain(source, limit);
+		assert.ok(parts.every((part) => part.length <= limit));
+		assert.equal(parts.join("").replace(/\s/g, ""), source.replace(/\s/g, ""));
+		if (source.length <= limit) assert.deepEqual(parts, [source]);
+		return true;
+	});
 });

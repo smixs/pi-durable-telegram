@@ -33,6 +33,18 @@ export function splitForTelegram(markdown: string, limit = TELEGRAM_TEXT_LIMIT):
 	return chunks;
 }
 
+/** Plain text as messages of at most `limit` UTF-16 code units, cut like `splitForTelegram` with nothing rendered. */
+export function splitPlain(text: string, limit = TELEGRAM_TEXT_LIMIT): string[] {
+	if (text.length <= limit) return [text];
+	const parts: string[] = [];
+	for (let pos = 0; pos < text.length; ) {
+		const cut = findCut(text, pos, limit);
+		parts.push(text.slice(pos, cut).trimEnd());
+		pos = skipWhitespace(text, cut);
+	}
+	return parts.filter((part) => part !== "");
+}
+
 type Piece = { html: string; plain: string; next: number; fenceAfter: FenceOpener | undefined };
 
 function fitPiece(text: string, pos: number, fence: FenceOpener | undefined, limit: number): Piece {

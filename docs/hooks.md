@@ -53,7 +53,8 @@ redelivered update or callback query runs once. It runs outside the update handl
 - `configuredModel`, the service's configured model and thinking level;
 - `startupModel`, the model taken at startup: the configured one, or the first available fallback;
 - `reply(markdown)`, an answer in the same topic. Rich mode interprets buttons; with `TELEGRAM_RICH=never` the
-  Markdown is sent as text, so a command that needs input should also print the commands to type.
+  Markdown is sent as text, so a command that needs input should also print the commands to type. An answer over
+  Telegram's limit is sent as several messages; command buttons work under each of them.
 
 Callback data of the form `/<command> <args>` runs that command only when the tapped message was sent through
 `reply` by a plugin command. A button under an agent answer with the same data remains ordinary user input for the
