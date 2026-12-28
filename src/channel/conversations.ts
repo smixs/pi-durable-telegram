@@ -8,6 +8,7 @@ import {
 	type ModelRef,
 } from "@earendil-works/pi-durable";
 import { ChatInfo, ChatMap, chatKey, topic } from "./docs.ts";
+import type { ChatModelChoice } from "./hooks.ts";
 
 export type AgentDefaults = {
 	readonly model: ModelRef;
@@ -19,11 +20,19 @@ export type AgentDefaults = {
 export class ConversationDirectory {
 	readonly #harness: Harness;
 	readonly #defaults: AgentDefaults;
+	readonly #chatModel:
+		| ((conversationId: ConversationId, context: Context) => Promise<ChatModelChoice | undefined>)
+		| undefined;
 	readonly #cache = new Map<string, ConversationId>();
 
-	constructor(harness: Harness, defaults: AgentDefaults) {
+	constructor(
+		harness: Harness,
+		defaults: AgentDefaults,
+		chatModel?: (conversationId: ConversationId, context: Context) => Promise<ChatModelChoice | undefined>,
+	) {
 		this.#harness = harness;
 		this.#defaults = defaults;
+		this.#chatModel = chatModel;
 	}
 
 	async get(chatId: number, context: Context, threadId?: number): Promise<Conversation> {
@@ -54,7 +63,7 @@ export class ConversationDirectory {
 		}, context);
 	}
 
-	/** Apply the configured model, thinking level and working directory to existing chats (env changes after restart). */
+	/** Refresh existing chats after restart: a valid per-chat choice wins; otherwise the configured model is restored. */
 	async reconfigureAll(context: Context): Promise<number> {
 		const map = await this.#harness.snapshot(ChatMap, context);
 		let changed = 0;
@@ -67,7 +76,9 @@ export class ConversationDirectory {
 
 	async #reconfigure(conversation: Conversation, context: Context): Promise<boolean> {
 		const agent = await conversation.agent(context);
-		const { model, thinkingLevel, cwd } = this.#defaults;
+		const choice = await this.#chatModel?.(conversation.id, context);
+		const { model, thinkingLevel } = choice ?? this.#defaults;
+		const { cwd } = this.#defaults;
 		const same =
 			agent.model?.provider === model.provider &&
 			agent.model.modelId === model.modelId &&

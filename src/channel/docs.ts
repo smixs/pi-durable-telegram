@@ -101,6 +101,29 @@ export function rememberButtons(
 	while (doc.order.length > BUTTONS_RING_SIZE) delete doc.messages[String(doc.order.shift())];
 }
 
+/** Message ids sent by plugin commands: only buttons under these messages run a command instead of reaching the model. */
+export const CommandMessages = defineDoc<{ messages: Record<string, boolean>; order: (string | number)[] }>({
+	kind: "tg.command-messages",
+	version: 1,
+	checkpointWhen: () => false,
+	scope: "conversation",
+	history: "latest",
+	fork: "initial",
+	initial: () => ({ messages: {}, order: [] }),
+});
+
+export const COMMAND_MESSAGES_RING_SIZE = 100;
+
+/** Keep `messageId` as command-owned, dropping the oldest beyond `COMMAND_MESSAGES_RING_SIZE`. */
+export function rememberCommandMessage(
+	doc: { messages: Record<string, boolean>; order: (string | number)[] },
+	messageId: number | string,
+): void {
+	if (!Object.hasOwn(doc.messages, String(messageId))) doc.order.push(messageId);
+	doc.messages[String(messageId)] = true;
+	while (doc.order.length > COMMAND_MESSAGES_RING_SIZE) delete doc.messages[String(doc.order.shift())];
+}
+
 /**
  * `tg:<chatId>:<messageId>:<date>`: the intake key and the durable request id of the message's submission. Message ids
  * start again when the bot (its token) changes; the send date keeps a new message apart from an old one with the same

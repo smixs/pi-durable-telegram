@@ -89,6 +89,11 @@ export async function openAgent(config: Config, deps: OpenAgentDeps = {}): Promi
 	const stt = deps.stt ?? sttFor(config);
 	const now = deps.now ?? Date.now;
 	const defaults = { model: ref, thinkingLevel: selected.thinkingLevel, cwd: config.workdir };
+	// What the settings name, which plugins see; `ref` is what runs when that one is unavailable at startup.
+	const configured = {
+		model: { provider: config.provider, modelId: config.modelId },
+		thinkingLevel: config.thinkingLevel,
+	};
 	const delivery = {
 		model: ref,
 		rich: config.telegramRich === "auto",
@@ -106,6 +111,7 @@ export async function openAgent(config: Config, deps: OpenAgentDeps = {}): Promi
 	const channel = createTelegramChannel({
 		...delivery,
 		hooks,
+		configuredModel: configured,
 		botToken: config.botToken,
 		allowedUserIds: config.allowedUserIds,
 		workdir: config.workdir,
@@ -136,7 +142,14 @@ export async function openAgent(config: Config, deps: OpenAgentDeps = {}): Promi
 	registry.install(channel.extension);
 	const startLanes = prepareLanes(env, registry, { piWorkdir: config.workdir, log, activity: laneBot.activity });
 	registry.install(defineExtension({ name: "lane-bot", tasks: [laneBot.task, laneBot.activity.task] }));
-	registry.install(createMainModelFallbackExtension(config, models, () => harness));
+	registry.install(
+		createMainModelFallbackExtension(
+			config,
+			models,
+			() => harness,
+			(id, context) => hooks.chatModel(id, context),
+		),
+	);
 	const snapshot = registry.snapshot();
 	const names = [...snapshot.installed(), ...snapshot.tools().map((entry) => entry.tool)].map((x) => x.name);
 	const taken = new Set([...names, ...snapshot.sections().map((entry) => `section:${entry.section.key}`)]);
@@ -155,6 +168,7 @@ export async function openAgent(config: Config, deps: OpenAgentDeps = {}): Promi
 		dataDir: config.dataDir,
 		log,
 		models,
+		configuredModel: configured,
 		now,
 		channel: (registered: Parameters<ChannelHookSet["register"]>[0]) => hooks.register(registered),
 		onHarness: (ready: (opened: Harness) => void) => harnessReady.push(ready),
@@ -197,6 +211,7 @@ export async function openAgent(config: Config, deps: OpenAgentDeps = {}): Promi
 		config,
 		now: deps.now,
 		stopTimeoutMs: staffStopTimeoutMs,
+		defaults,
 	});
 	if (lanes !== undefined) await lanes.prepareOnOpen(BG).catch(failed);
 	return { harness, models, channel, config, plugins, ...optional({ lanes, laneBot: laneBot.open(harness, lanes) }) };

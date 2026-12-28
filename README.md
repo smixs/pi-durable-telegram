@@ -108,7 +108,7 @@ in [how it works](docs/how-it-works.md#what-durable-means-here).
 
 The core stays small: it carries your messages, files, buttons and answers. Extra powers come as plugins that ship in
 the same package and stay off until you switch them on with one line in the settings, for example
-`PI_PLUGINS=search,skills,helpers,reminders`. A plugin can also be your own, from a folder or from npm.
+`PI_PLUGINS=search,skills,helpers,reminders,model`. A plugin can also be your own, from a folder or from npm.
 
 With `skills` and `helpers` enabled, successful writes and new tool results count as progress between compactions. The guard stops repeated work and separately limits compaction density. Give long-running helpers a `SCRATCH.md` path (or the factory brief's `REPORT.md` path) and have them keep a `Следующий шаг:` or `Next step:` line in the draft. After a compaction the helper prompt shows the task, draft path and that line.
 
@@ -119,6 +119,7 @@ With `skills` and `helpers` enabled, successful writes and new tool results coun
 | Skills | a folder of instructions it reads when a task needs them | available |
 | Helpers | splits a job between background agents and gets their reports as new messages | available |
 | Tasks and reminders | does something later on its own and writes to you first | available |
+| Model switch | `/model` switches the model of the current chat or topic and remembers the choice | available |
 | Approval | asks before a risky step with two buttons and waits for your tap | available |
 
 How to switch each one on and how to write your own: [docs/plugins.md](docs/plugins.md).

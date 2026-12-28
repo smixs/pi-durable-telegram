@@ -10,6 +10,7 @@ const BLOCK_TAG = /<(\/?)(details|tg-button-row|tg-collage|tg-slideshow)\b/gi;
 const BUTTON = /<tg-button(?=[\s>])([^>]*)>([\s\S]*?)<\/tg-button>/gi;
 const DATA_ATTR = /(\sdata=")([^"]*)(")/i;
 const CALLBACK = /\stype="callback_data"/i;
+const ROW_TAG = /<(\/?)tg-button-row\b/gi;
 const ROW = /<tg-button-row\b[^>]*>[\s\S]*?<\/tg-button-row>/gi;
 
 type Unit = { lines: string[]; chars: number; blocks: number };
@@ -83,21 +84,45 @@ function fit(unit: Unit, limits: RichLimits): Unit[] {
 	const room = Math.floor(limits.chars * 0.95);
 	let piece: string[] = [];
 	let size = 0;
+	let tall = 0;
 	let fence: FenceOpener | undefined;
 	const flush = (close: boolean) => {
 		const lines = close && fence !== undefined ? [...piece, fence.marker] : piece;
-		if (piece.length > 0) out.push({ lines, chars: size + 10, blocks: lines.length });
+		if (piece.length > 0) out.push({ lines, chars: size + 10, blocks: tall + lines.length - piece.length });
 		piece = fence === undefined ? [] : [fence.line];
+		tall = piece.length;
 		size = fence === undefined ? 0 : fence.line.length + 1;
 	};
-	for (const line of unit.lines.flatMap((each) => hardCut(each, room))) {
-		if (size + line.length >= room || piece.length >= limits.blocks - 2) flush(true);
+	for (const line of wholeRows(unit.lines).flatMap((each) => hardCut(each, room))) {
+		const height = line.split("\n").length;
+		if (size + line.length >= room || tall + height > limits.blocks - 2) flush(true);
 		piece.push(line);
+		tall += height;
 		size += line.length + 1;
 		fence = nextFence(line, fence);
 	}
 	flush(false);
 	return out;
+}
+
+/** A button row written over several lines becomes one element, so a cut by lines cannot fall inside it. */
+function wholeRows(lines: readonly string[]): readonly string[] {
+	const out: string[] = [];
+	let fence: FenceOpener | undefined;
+	let inRow = false;
+	for (const line of lines) {
+		if (inRow) out[out.length - 1] += `\n${line}`;
+		else out.push(line);
+		if (fence === undefined) inRow = endsInRow(line, inRow);
+		fence = nextFence(line, fence);
+	}
+	// A row that never closes is not a row: joined, it would be cut by characters.
+	return inRow ? lines : out;
+}
+
+function endsInRow(line: string, inRow: boolean): boolean {
+	const last = [...line.matchAll(ROW_TAG)].at(-1);
+	return last === undefined ? inRow : last[1] !== "/";
 }
 
 function hardCut(line: string, size: number): string[] {

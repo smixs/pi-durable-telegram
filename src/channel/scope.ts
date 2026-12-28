@@ -1,5 +1,5 @@
-import type { Models } from "@earendil-works/pi-ai";
-import type { Conversation, Harness, ModelRef } from "@earendil-works/pi-durable";
+import type { Models, ModelThinkingLevel } from "@earendil-works/pi-ai";
+import type { Conversation, ConversationId, Harness, ModelRef } from "@earendil-works/pi-durable";
 import type { Message } from "grammy/types";
 import type { CompactReportTask } from "../delivery/compact-report.ts";
 import type { DeliverTask } from "../delivery/task.ts";
@@ -11,7 +11,7 @@ import { telegramErrorSummary } from "../telegram/errors.ts";
 import type { TelegramPort } from "../telegram/port.ts";
 import type { ConversationDirectory } from "./conversations.ts";
 import { type ChatAddress, topic } from "./docs.ts";
-import type { ChannelHookSet } from "./hooks.ts";
+import type { ChannelHookSet, ChatModelChoice } from "./hooks.ts";
 
 /** Everything the update handlers and commands use once the channel has started. */
 export type ChannelRuntime = {
@@ -26,6 +26,11 @@ export type ChannelRuntime = {
 	readonly hooks: ChannelHookSet;
 	readonly models: Models | undefined;
 	readonly model: ModelRef;
+	readonly thinkingLevel: ModelThinkingLevel;
+	/** The model the settings name; `model` differs when startup had to take a fallback. */
+	readonly configuredModel: ChatModelChoice;
+	/** Rich answers and command replies may carry buttons. */
+	readonly rich: boolean;
 	readonly downloadLimit: number;
 	readonly deliver: DeliverTask;
 	readonly compactReport: CompactReportTask;
@@ -33,6 +38,8 @@ export type ChannelRuntime = {
 	readonly version: string;
 	/** Keep a detached operation alive until shutdown drains it. */
 	readonly track: (work: Promise<unknown>) => void;
+	/** Command messages being sent and not yet allow-listed, each with its conversation. */
+	readonly recording: Map<Promise<unknown>, ConversationId>;
 	readonly onFatal: FatalHandler;
 	readonly now: () => Date;
 	readonly plugins: PluginReport;

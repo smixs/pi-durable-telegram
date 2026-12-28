@@ -4,12 +4,12 @@ The core carries messages, files, buttons and answers. Everything else comes as 
 list them in `PI_PLUGINS` in the env file, then restart the service:
 
 ```sh
-PI_PLUGINS=search,mcp,skills,helpers,reminders
+PI_PLUGINS=search,mcp,skills,helpers,reminders,model
 ```
 
 An entry is one of:
 
-- a built-in plugin: `search`, `mcp`, `skills`, `helpers` or `reminders`;
+- a built-in plugin: `search`, `mcp`, `skills`, `helpers`, `reminders`, `model`, `history` or `approval`;
 - a path to a module file or a folder: absolute, `~/...`, or relative to `PI_WORKDIR` (`./plugins/mine.mjs`);
 - the name of an npm package installed in `<PI_DATA_DIR>/plugins` (see [below](#install-a-plugin-from-npm)).
 
@@ -153,6 +153,42 @@ with ids and next times) and `cancel` (by id). When a reminder comes due, the ag
   `TELEGRAM_ALLOWED_USER_IDS`: it never wakes the agent or reaches that chat again.
 - There is no separate task list: ask the agent to keep lists in files in the working directory.
 
+## Model switch: `model`
+
+Adds `/model`, a command of the current chat or topic rather than a service-wide setting. Without arguments it shows
+the current model and the choices in `PI_MODEL_CHOICES`; in rich mode each choice is one button, in plain mode it lists
+the exact `/model …` commands to type.
+
+```sh
+PI_MODEL_CHOICES=Fast=anthropic/<model>@high,anthropic/<other-model>
+```
+
+An item is `[Label=]provider/model[@thinking]`; a model id may contain `/`, `:` and `.`. Without `@thinking` the
+service's configured thinking level is used. An unlabelled item is named as written. Duplicate model entries are kept
+once; malformed items, repeated labels, the reserved label `Default` and labels shaped like button data
+(`0:deadbeef`, `default:deadbeef`) are reported in `/status` by position, and the rest still load. With no usable item
+the plugin does not load and says why. No model is hard-coded: any provider/model pi-ai can catalog may be listed, and
+another provider needs its own credentials.
+
+- Choosing a button (or typing `/model <label>`, `/model provider/model` or `/model default`) revalidates the model at
+  that moment: the catalog must know it, its thinking level must be supported, and `login` for its provider must be
+  present. `provider/model` without `@thinking` picks the listed entry at the configured level, else the only listed
+  entry of that model; with several, send a label or add `@thinking`. A successful choice is stored durably for that
+  chat or topic, applies from the next model request, and survives restart and `/new`. `Default` removes the choice and
+  returns to `PI_PROVIDER`/`PI_MODEL`/`PI_THINKING`. While that model is unavailable, the chat takes the model the
+  service started on (the first available fallback) and the answer says so; `PI_FALLBACK_MODELS` then moves it back once
+  the configured model works.
+- Callback data carries an index and a short hash of the configured list, so an old button cannot select a different
+  model after the list changes. A button drawn by the agent itself never runs `/model`; it is passed to the model like
+  any other button.
+- At startup a stored choice that is no longer listed, catalogued, supported or authenticated is ignored and the chat
+  returns to the configured model. Turning the plugin off ignores stored choices too.
+- With `PI_FALLBACK_MODELS`, the chat's choice is tried before the configured primary and fallback chain; without
+  it a chosen model never falls back to another one. Machine lanes and the staff
+  lane keep their models; `/model` does not switch them. A helper started in a chat runs on that chat's model unless
+  `PI_HELPER_MODEL` is set.
+- A command and its answer stay in the same topic. Redelivered commands and callback queries run once.
+
 ## Approval by button: `approval`
 
 Gives the agent an `ask_approval` tool for a risky step (deleting data, spending money, writing to people,
@@ -202,6 +238,7 @@ The context:
 | `workdir`, `dataDir` | `PI_WORKDIR` and `PI_DATA_DIR` |
 | `log` | the service log: `ctx.log.info("event", { key: "value" })` |
 | `models` | pi-ai's model catalog: register another provider here |
+| `configuredModel` | the service's configured model and thinking level |
 | `now()` | the service clock, in milliseconds |
 | `cancelReminder(conversationId, id, context)` | end the core task of a reminder, including a durable sleep; used by the built-in reminders plugin |
 | `problem(text)` | report a part that failed while the rest works (one chat line, listed in `/status`) |

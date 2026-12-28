@@ -1,12 +1,19 @@
+import type { Context } from "@earendil-works/chord/context";
+import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
+import type { Conversation, ConversationId, ModelRef } from "@earendil-works/pi-durable";
 import type { Transcript } from "../media/stt.ts";
 
 /**
  * Channel hooks: an owner's own rules for how answers reach Telegram, kept outside this package so an upgrade never
  * erases them. A plugin registers them with `ctx.channel(hooks)`; several plugins may register, each hook runs in
- * load order. Every hook is optional and synchronous except `voiceFallback`. A hook that throws is logged and treated
- * as absent for that call: the answer is sent as it would be without hooks.
+ * load order. Every hook is optional. A throwing hook is logged and treated as absent for that call: the answer is sent as it
+ * would be without hooks.
  */
 export type ChannelHooks = {
+	/** Commands added to the channel; invalid or clashing names are rejected when the hooks are registered. */
+	readonly commands?: readonly ChannelCommand[];
+	/** The model a chat chose for itself, or undefined for the configured model. The first answer wins. */
+	readonly chatModel?: (conversationId: ConversationId, context: Context) => Promise<ChatModelChoice | undefined>;
 	/** Rich mode: replaces the system prompt's default guidance on questions and buttons. The last one registered wins. */
 	readonly choicesGuide?: string;
 	/** Rich mode: rewrites an answer's Markdown before it is split into messages; a line `===PART===` starts a new message. */
@@ -57,6 +64,34 @@ export type CompactionFailureTurn = {
 
 export type CompactionFailureDecision = { readonly suppress?: boolean; readonly text?: string };
 
+/** A model and thinking level chosen for one conversation. */
+export type ChatModelChoice = { readonly model: ModelRef; readonly thinkingLevel: ModelThinkingLevel };
+
+/** What a channel command needs of the chat it runs in. */
+export type ChannelCommandContext = {
+	readonly conversation: Conversation;
+	readonly chatId: number;
+	readonly threadId?: number;
+	/** Everything after the command name, unparsed. */
+	readonly args: string;
+	/** The model and thinking level configured for the service. */
+	readonly configuredModel: ChatModelChoice;
+	/** The model taken at startup: the configured one, or the first available fallback. */
+	readonly startupModel: ChatModelChoice;
+	/** Send a Markdown answer in the same topic; rich mode keeps its buttons, plain mode sends it as text. */
+	readonly reply: (markdown: string) => Promise<void>;
+};
+
+/** A slash command a plugin adds to the channel. */
+export type ChannelCommand = {
+	readonly command: string;
+	readonly description: string;
+	readonly run: (ctx: ChannelCommandContext) => Promise<void> | void;
+};
+
+export const COMMAND_NAME = /^[a-z0-9_]{1,32}$/;
+const RESERVED_COMMANDS = new Set(["start", "help", "status", "new", "stop", "compact"]);
+
 export type AnswerTurn = {
 	readonly text: string;
 	readonly conversationId: number;
@@ -76,15 +111,33 @@ export type AnswerCheck = {
 
 export type VoiceMessage = { readonly chatId: number; readonly messageId: number; readonly date: number };
 
+function commandRejection(command: ChannelCommand, taken: ReadonlyMap<string, ChannelCommand>): string | undefined {
+	if (typeof command.command !== "string" || !COMMAND_NAME.test(command.command))
+		return "the name must match /^[a-z0-9_]{1,32}$/";
+	if (RESERVED_COMMANDS.has(command.command) || taken.has(command.command)) return "the name is already taken";
+	return typeof command.run === "function" ? undefined : "run is not a function";
+}
+
 type Warn = (event: string, fields: Record<string, unknown>) => void;
 
 /** The registered hooks, read at call time so plugins loaded after the channel still take effect. */
 export class ChannelHookSet {
 	readonly #hooks: ChannelHooks[] = [];
+	readonly #commands = new Map<string, ChannelCommand>();
 	#warn: Warn = () => {};
 
 	register(hooks: ChannelHooks): void {
+		// Keep the object itself: copying it would drop hooks a class instance inherits from its prototype.
 		this.#hooks.push(hooks);
+		this.#addCommands(hooks.commands);
+	}
+
+	#addCommands(commands: readonly ChannelCommand[] = []): void {
+		for (const command of commands) {
+			const reason = commandRejection(command, this.#commands);
+			if (reason !== undefined) this.#warn("plugin_command_rejected", { command: command.command, reason });
+			else this.#commands.set(command.command, command);
+		}
 	}
 
 	setWarn(warn: Warn): void {
@@ -111,6 +164,29 @@ export class ChannelHookSet {
 
 	get checksAnswers(): boolean {
 		return this.#hooks.some((hooks) => hooks.checkAnswer !== undefined);
+	}
+
+	/** Every accepted plugin command, in registration order. */
+	commands(): ChannelCommand[] {
+		return [...this.#commands.values()];
+	}
+
+	command(name: string): ChannelCommand | undefined {
+		return this.#commands.get(name);
+	}
+
+	/** The first chat-model answer; a throwing hook is skipped like any other hook. */
+	async chatModel(conversationId: ConversationId, context: Context): Promise<ChatModelChoice | undefined> {
+		for (const hooks of this.#hooks) {
+			if (hooks.chatModel === undefined) continue;
+			try {
+				const choice = await hooks.chatModel(conversationId, context);
+				if (choice !== undefined) return choice;
+			} catch (error) {
+				this.#warn("hook_failed", { hook: "chatModel", error: String(error) });
+			}
+		}
+		return undefined;
 	}
 
 	prepareAnswer(text: string): string {

@@ -21,7 +21,7 @@ import { COMMANDS } from "./commands/list.ts";
 import { ConversationDirectory } from "./conversations.ts";
 import { createTelegramExtension } from "./extension.ts";
 import { handleUpdate } from "./handlers.ts";
-import { ChannelHookSet } from "./hooks.ts";
+import { ChannelHookSet, type ChatModelChoice } from "./hooks.ts";
 import type { ChannelRuntime } from "./scope.ts";
 
 export type TelegramChannelOptions = {
@@ -32,6 +32,8 @@ export type TelegramChannelOptions = {
 	readonly workdir: string;
 	readonly model: ModelRef;
 	readonly thinkingLevel: ModelThinkingLevel;
+	/** The model the settings name, for plugin commands, when `model` is a startup fallback. Default: `model`. */
+	readonly configuredModel?: ChatModelChoice;
 	/** Speech to text for voice messages; without it voice gets a "not configured" reply. */
 	readonly stt?: Stt;
 	/** Bot API root; default https://api.telegram.org. */
@@ -169,6 +171,13 @@ type LifecycleDeps = {
 	hooks: ChannelHookSet;
 };
 
+function commandSpecs(hooks: ChannelHookSet) {
+	return [
+		...COMMANDS,
+		...hooks.commands().map((command) => ({ command: command.command, description: command.description })),
+	];
+}
+
 const DRAIN_MS = 5000;
 
 class Lifecycle {
@@ -197,7 +206,7 @@ class Lifecycle {
 		});
 		const changed = await rt.directory.reconfigureAll(context);
 		if (changed > 0) this.#d.log.info("chats_reconfigured", { count: changed });
-		await this.#d.port.setMyCommands(COMMANDS).catch((error: unknown) => {
+		await this.#d.port.setMyCommands(commandSpecs(this.#d.hooks)).catch((error: unknown) => {
 			this.#d.log.warn("set_commands_failed", telegramErrorSummary(error));
 		});
 		harness.resume();
@@ -222,7 +231,7 @@ class Lifecycle {
 		const defaults = { model: options.model, thinkingLevel: options.thinkingLevel, cwd: options.workdir };
 		return {
 			harness,
-			directory: new ConversationDirectory(harness, defaults),
+			directory: new ConversationDirectory(harness, defaults, (id, context) => this.#d.hooks.chatModel(id, context)),
 			port,
 			log,
 			allowed: new Set(options.allowedUserIds),
@@ -231,12 +240,16 @@ class Lifecycle {
 			hooks: this.#d.hooks,
 			models: options.models,
 			model: options.model,
+			thinkingLevel: options.thinkingLevel,
+			configuredModel: options.configuredModel ?? { model: options.model, thinkingLevel: options.thinkingLevel },
+			rich: options.rich === true,
 			downloadLimit: options.limits?.downloadBytes ?? DOWNLOAD_LIMIT_BYTES,
 			deliver: this.#d.deliver,
 			compactReport: this.#d.compactReport,
 			startedAt: Date.now(),
 			version: packageVersion(),
 			track: (work) => this.#track(work),
+			recording: new Map(),
 			onFatal: this.#d.onFatal,
 			now: () => new Date(),
 			plugins,
