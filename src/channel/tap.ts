@@ -72,10 +72,7 @@ async function commandTap(rt: ChannelRuntime, input: CommandTapInput): Promise<b
 	const parsed = commandData(input.data);
 	const command = parsed === undefined ? undefined : rt.hooks.command(parsed.name);
 	if (parsed === undefined || command === undefined) return false;
-	await commandMessagesRecorded(rt, input.conversation.id);
-	const key = buttonMessageKey({ chatId: input.chatId }, input.messageId);
-	const owned = (await rt.harness.snapshot(CommandMessages, input.conversation.id, BG))?.messages[String(key)] === true;
-	if (!owned) return false;
+	if (!(await isCommandMessage(rt, input))) return false;
 	detachPluginCommand(
 		{
 			rt,
@@ -91,6 +88,16 @@ async function commandTap(rt: ChannelRuntime, input: CommandTapInput): Promise<b
 	);
 	rt.log.info("command_tap", { chat: input.chatId, message: input.messageId, command: command.command });
 	return true;
+}
+
+/** Whether a command sent the tapped message; an unrecorded one may still be on its way. */
+async function isCommandMessage(rt: ChannelRuntime, input: CommandTapInput): Promise<boolean> {
+	const key = String(buttonMessageKey({ chatId: input.chatId }, input.messageId));
+	const recorded = async () =>
+		(await rt.harness.snapshot(CommandMessages, input.conversation.id, BG))?.messages[key] === true;
+	if (await recorded()) return true;
+	await commandMessagesRecorded(rt, input.conversation.id);
+	return recorded();
 }
 
 /**

@@ -48,14 +48,15 @@ export function parseModelChoices(value: string | undefined, fallbackThinking: M
 	return { choices, problems };
 }
 
-/** What `/model` reads as a button's data, so a label of this shape could never be selected. */
-const BUTTON_CODE = /^(\d+|[Dd][Ee][Ff][Aa][Uu][Ll][Tt]):[a-f0-9]{8}$/;
+/** What `/model` reads as a button's data, so a label of these shapes could never be selected. */
+const DEFAULT_CODE = /^default(?::[a-f0-9]{8})?$/i;
+const CHOICE_CODE = /^(\d+):([a-f0-9]{8})$/;
 
 /** Adds the choice unless it repeats one; answers why its label cannot be used. */
 function addChoice(choices: ModelChoice[], added: ModelChoice): string | undefined {
 	if (choices.some((choice) => sameChoice(choice, added))) return undefined;
 	if (added.label.toLowerCase() === "default") return 'the label "default" is reserved';
-	if (BUTTON_CODE.test(added.label)) return "the label looks like a button code";
+	if (DEFAULT_CODE.test(added.label) || CHOICE_CODE.test(added.label)) return "the label looks like a button code";
 	if (choices.some((choice) => choice.label === added.label)) return "the label is already used";
 	choices.push(added);
 	return undefined;
@@ -222,8 +223,8 @@ type Selection = { readonly choice?: ModelChoice; readonly error?: string };
 function selectionFromArgs(args: string, runtime: Runtime, fallbackThinking: ModelThinkingLevel): Selection {
 	const text = args.trim();
 	if (text === "") return { error: "missing" };
-	if (/^default(?::[a-f0-9]{8})?$/i.test(text)) return defaultSelection(text, runtime.hash);
-	const encoded = /^(\d+):([a-f0-9]{8})$/.exec(text);
+	if (DEFAULT_CODE.test(text)) return defaultSelection(text, runtime.hash);
+	const encoded = CHOICE_CODE.exec(text);
 	if (encoded !== null) return indexedSelection(encoded, runtime);
 	const byLabel = runtime.choices.find((choice) => choice.label === text);
 	if (byLabel !== undefined) return { choice: byLabel };

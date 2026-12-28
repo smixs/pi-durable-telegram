@@ -366,6 +366,14 @@ test("model plugin: a startup fallback is not the configured model; /model defau
 			id: "later",
 			getModels: () => faux.models.map((model) => ({ ...model, provider: "later" })),
 		});
+		faux.setResponses([fauxAssistantMessage("back on the primary")]);
+		await t.agent.channel.handleUpdate(textUpdate(CHAT, 5, "work"));
+		await waitFor(() => port.textsIn(CHAT).includes("back on the primary"), { what: "answer" });
+		assert.equal(await agentModel(t), "later/faux-thinker@high", "the fallback chain moves the chat back");
+		await t.agent.channel.handleUpdate(textUpdate(CHAT, 6, "/model faux/faux-thinker@high"));
+		await waitFor(() => port.textsIn(CHAT).filter((text) => text.includes("uses faux/faux-thinker")).length === 2, {
+			what: "listed choice",
+		});
 		await t.agent.channel.handleUpdate(textUpdate(CHAT, 4, "/model default"));
 		await waitFor(() => port.textsIn(CHAT).some((text) => text.includes("(later/faux-thinker, thinking high)")), {
 			what: "configured default",

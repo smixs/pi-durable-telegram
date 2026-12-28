@@ -7,7 +7,7 @@
 - Add channel hooks for plugin commands and per-chat model selection. Plugin commands appear in Telegram's command
   list and `/help`; command buttons can run only under command replies, never under buttons drawn by the agent.
 - Long `/help`, `/start` and plugin command replies are sent as several messages instead of being rejected by
-  Telegram.
+  Telegram; a button row is never cut in two.
 - A tap on a command button that arrives while its menu is still being recorded now runs the command instead of
   reaching the model.
 - The staff lane is created with the service's model, not with the model the pi chat chose through `/model`.

@@ -177,3 +177,22 @@ test("P-row-tap: a tap rewrites only the row it is in, every other row stays byt
 		);
 	});
 });
+
+test("P-rich-split: a button row written over several lines stays in one message", (t) => {
+	const limits = { chars: 600, blocks: 12 };
+	const tall = fc
+		.integer({ min: 1, max: 4 })
+		.map((n) => ["<tg-button-row>", ...Array.from({ length: n }, () => button("d")), "</tg-button-row>"].join("\n"));
+	const block = fc.oneof(fc.constantFrom("A paragraph line.", "y".repeat(300)), tall);
+	check(t, fc.array(block, { maxLength: 60 }), (blocks) => {
+		const markdown = blocks.join("\n");
+		const chunks = splitRich(markdown, limits);
+		for (const chunk of chunks) {
+			assert.ok(chunk.length <= limits.chars);
+			assert.equal(chunk.split("<tg-button-row>").length, chunk.split("</tg-button-row>").length, chunk);
+			assert.ok(blocksOf(chunk) <= limits.blocks);
+		}
+		assert.equal(content(chunks.join("\n")), content(markdown));
+		return true;
+	});
+});
