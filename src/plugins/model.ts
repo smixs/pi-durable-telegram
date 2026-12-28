@@ -67,17 +67,16 @@ function parseItem(item: string, fallbackThinking: ModelThinkingLevel): ModelCho
 	const spec = (equal < 0 ? item : item.slice(equal + 1)).trim();
 	if (equal >= 0 && label === "") return "the label is empty";
 	if (/[\r\n]/.test(label)) return "the label must be one line";
-	const parsed = parseSpec(spec, fallbackThinking);
+	const parsed = parseSpec(spec);
 	if (typeof parsed === "string") return parsed;
 	// An unlabelled item is named as written, so one model at two thinking levels stays selectable.
-	return { label: label || spec, ...parsed };
+	return { label: label || spec, ...parsed, thinkingLevel: parsed.thinkingLevel ?? fallbackThinking };
 }
 
 /** The same provider/model[@thinking] split as fallback chains; an unknown @suffix stays part of the model id. */
 function parseSpec(
 	spec: string,
-	fallbackThinking: ModelThinkingLevel,
-): { provider: string; modelId: string; thinkingLevel: ModelThinkingLevel } | string {
+): { provider: string; modelId: string; thinkingLevel: ModelThinkingLevel | undefined } | string {
 	if (/\s/.test(spec)) return "provider/model must not contain whitespace";
 	const slash = spec.indexOf("/");
 	if (slash <= 0) return "expected provider/model";
@@ -88,7 +87,7 @@ function parseSpec(
 	const level = THINKING_LEVELS.find((each) => at > 0 && each === rest.slice(at + 1));
 	const modelId = level === undefined ? rest : rest.slice(0, at);
 	if (modelId === "") return "the model id is empty";
-	return { provider, modelId, thinkingLevel: level ?? fallbackThinking };
+	return { provider, modelId, thinkingLevel: level };
 }
 
 function sameChoice(a: StoredChoice, b: StoredChoice): boolean {
@@ -228,12 +227,21 @@ function selectionFromArgs(args: string, runtime: Runtime, fallbackThinking: Mod
 	if (encoded !== null) return indexedSelection(encoded, runtime);
 	const byLabel = runtime.choices.find((choice) => choice.label === text);
 	if (byLabel !== undefined) return { choice: byLabel };
-	const spec = parseSpec(text, fallbackThinking);
-	if (typeof spec !== "string") {
-		const found = runtime.choices.find((choice) => sameChoice(choice, spec));
-		if (found !== undefined) return { choice: found };
-	}
-	return { error: `unknown choice ${JSON.stringify(text)}; send /model for the list` };
+	return selectionFromSpec(text, runtime.choices, fallbackThinking);
+}
+
+/** A typed `provider/model[@thinking]`; without a level, the configured one, else the only listed one. */
+function selectionFromSpec(text: string, choices: readonly ModelChoice[], fallback: ModelThinkingLevel): Selection {
+	const unknown = { error: `unknown choice ${JSON.stringify(text)}; send /model for the list` };
+	const spec = parseSpec(text);
+	if (typeof spec === "string") return unknown;
+	const thinkingLevel = spec.thinkingLevel ?? fallback;
+	const exact = choices.find((choice) => sameChoice(choice, { ...spec, thinkingLevel }));
+	if (exact !== undefined) return { choice: exact };
+	if (spec.thinkingLevel !== undefined) return unknown;
+	const listed = choices.filter((choice) => choice.provider === spec.provider && choice.modelId === spec.modelId);
+	if (listed.length > 1) return { error: `several choices use ${text}; send a label or add @thinking` };
+	return listed[0] === undefined ? unknown : { choice: listed[0] };
 }
 
 function defaultSelection(text: string, hash: string): Selection {

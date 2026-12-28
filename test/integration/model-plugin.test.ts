@@ -506,3 +506,34 @@ test("plugin commands: a tap that outruns the record of its menu still runs the 
 		await cleanup();
 	}
 });
+
+test("model plugin: provider/model without @thinking picks the only listed level and refuses to guess", async () => {
+	const faux = multiFaux();
+	const { dir, cleanup } = await tempDir();
+	const port = new FakeTelegram();
+	const { t } = await setup(faux, { dir, port });
+	try {
+		await t.agent.channel.handleUpdate(textUpdate(CHAT, 1, "/model faux/faux-thinker"));
+		await waitFor(() => port.textsIn(CHAT).some((text) => text.includes("This chat now uses Thinker")), {
+			what: "unique match",
+		});
+		assert.equal(await agentModel(t), "faux/faux-thinker@low");
+	} finally {
+		await t.close();
+	}
+
+	const two = await setup(multiFaux(), { dir, port, choices: "Low=faux/faux-thinker@low,High=faux/faux-thinker@high" });
+	try {
+		await two.t.agent.channel.handleUpdate(textUpdate(CHAT, 2, "/model faux/faux-thinker"));
+		await waitFor(() => port.textsIn(CHAT).some((text) => text.includes("several choices use faux/faux-thinker")), {
+			what: "ambiguous",
+		});
+		await two.t.agent.channel.handleUpdate(textUpdate(CHAT, 3, "/model faux/faux-thinker@high"));
+		await waitFor(() => port.textsIn(CHAT).some((text) => text.includes("This chat now uses High")), {
+			what: "explicit level",
+		});
+	} finally {
+		await two.t.close();
+		await cleanup();
+	}
+});
