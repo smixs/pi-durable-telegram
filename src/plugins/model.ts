@@ -3,7 +3,7 @@ import { BACKGROUND_CONTEXT as BG } from "@earendil-works/chord/context";
 import { getSupportedThinkingLevels, type ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { type ConversationId, configure, defineDoc, defineExtension, type Harness } from "@earendil-works/pi-durable";
 import { loadProvider } from "../agent/providers.ts";
-import type { ChannelCommandContext } from "../channel/hooks.ts";
+import type { ChannelCommandContext, ChatModelChoice as ChosenModel } from "../channel/hooks.ts";
 import { THINKING_LEVELS } from "../config/schema.ts";
 import { escapeAttribute, escapeHtml } from "../format/escape.ts";
 import type { PluginContext } from "./load.ts";
@@ -243,6 +243,20 @@ function indexedSelection(encoded: RegExpExecArray, runtime: Runtime): Selection
 	return choice === undefined ? { error: "this button is outdated; send /model again" } : { choice };
 }
 
+type Target = { readonly target: ChosenModel; readonly note: string };
+
+/**
+ * `default` is the configured model. While that one is unavailable the chat takes the startup model: pi-durable fails a
+ * request for a model missing from the catalog before the fallback chain can act.
+ */
+async function defaultTarget(runtime: Runtime, command: ChannelCommandContext): Promise<Target> {
+	const { model, thinkingLevel } = command.configuredModel;
+	const state = await availability(runtime.ctx, { label: "default", ...model, thinkingLevel });
+	if (state.ok) return { target: command.configuredModel, note: "" };
+	const note = ` ${model.provider}/${model.modelId} is unavailable (${state.reason}), so the startup model runs for now.`;
+	return { target: command.startupModel, note };
+}
+
 async function applySelection(runtime: Runtime, command: ChannelCommandContext, selection: Selection): Promise<void> {
 	if (selection.error !== undefined) {
 		await command.reply(selection.error === "missing" ? "Send /model for the list." : selection.error);
@@ -255,10 +269,10 @@ async function applySelection(runtime: Runtime, command: ChannelCommandContext, 
 			return;
 		}
 	}
-	const target =
+	const { target, note } =
 		selection.choice === undefined
-			? command.configuredModel
-			: { model: ref(selection.choice), thinkingLevel: selection.choice.thinkingLevel };
+			? await defaultTarget(runtime, command)
+			: { target: { model: ref(selection.choice), thinkingLevel: selection.choice.thinkingLevel }, note: "" };
 	await command.conversation.commit(async (tx) => {
 		await configure(tx, command.conversation.id, target);
 		const doc = await tx.doc(ChatModelChoice, command.conversation.id);
@@ -267,7 +281,7 @@ async function applySelection(runtime: Runtime, command: ChannelCommandContext, 
 	}, BG);
 	const what = selection.choice === undefined ? "the configured default" : selection.choice.label;
 	await command.reply(
-		`This chat now uses ${what} (${target.model.provider}/${target.model.modelId}, thinking ${target.thinkingLevel}). It applies from the next model request.`,
+		`This chat now uses ${what} (${target.model.provider}/${target.model.modelId}, thinking ${target.thinkingLevel}). It applies from the next model request.${note}`,
 	);
 }
 

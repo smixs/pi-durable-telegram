@@ -172,7 +172,9 @@ any provider/model pi-ai can catalog may be listed, and another provider needs i
 - Choosing a button (or typing `/model <label>`, `/model provider/model` or `/model default`) revalidates the model at
   that moment: the catalog must know it, its thinking level must be supported, and `login` for its provider must be
   present. A successful choice is stored durably for that chat or topic, applies from the next model request, and
-  survives restart and `/new`. `Default` removes the choice and returns to `PI_PROVIDER`/`PI_MODEL`/`PI_THINKING`.
+  survives restart and `/new`. `Default` removes the choice and returns to `PI_PROVIDER`/`PI_MODEL`/`PI_THINKING`. While
+  that model is unavailable, the chat takes the model the service started on (the first available fallback) and the
+  answer says so; `PI_FALLBACK_MODELS` then moves it back once the configured model works.
 - Callback data carries an index and a short hash of the configured list, so an old button cannot select a different
   model after the list changes. A button drawn by the agent itself never runs `/model`; it is passed to the model like
   any other button.

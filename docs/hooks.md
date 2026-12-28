@@ -51,6 +51,7 @@ redelivered update or callback query runs once. It runs outside the update handl
 
 - `conversation`, `chatId`, optional `threadId`, and `args` (the text after the command name);
 - `configuredModel`, the service's configured model and thinking level;
+- `startupModel`, the model taken at startup: the configured one, or the first available fallback;
 - `reply(markdown)`, an answer in the same topic. Rich mode interprets buttons; with `TELEGRAM_RICH=never` the
   Markdown is sent as text, so a command that needs input should also print the commands to type.
 

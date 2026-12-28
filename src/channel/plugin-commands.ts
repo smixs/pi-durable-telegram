@@ -33,7 +33,8 @@ export async function runPluginCommand(scope: CommandScope, command: ChannelComm
 		chatId: scope.chatId,
 		...topic(scope.threadId),
 		args,
-		configuredModel: { model: scope.rt.model, thinkingLevel: scope.rt.thinkingLevel },
+		configuredModel: scope.rt.configuredModel,
+		startupModel: { model: scope.rt.model, thinkingLevel: scope.rt.thinkingLevel },
 		reply: (markdown) => replyFromCommand(scope, markdown),
 	};
 	await command.run(ctx);

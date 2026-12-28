@@ -325,3 +325,54 @@ test("model plugin: without the plugin /model still goes to the model as ordinar
 		await cleanup();
 	}
 });
+
+test("model plugin: a startup fallback is not the configured model; /model default takes the primary once usable", async () => {
+	const faux = multiFaux();
+	const { dir, cleanup } = await tempDir();
+	const port = new FakeTelegram();
+	const t = await startTestAgent({
+		dir,
+		faux,
+		port,
+		config: {
+			...MODEL_CONFIG,
+			PI_PROVIDER: "later",
+			PI_MODEL: "faux-thinker",
+			PI_THINKING: "high",
+			PI_FALLBACK_MODELS: "faux/faux-1@off",
+		},
+		deps: { pluginEnv: { PI_MODEL_CHOICES: "faux/faux-thinker" } },
+	});
+	try {
+		await t.agent.channel.handleUpdate(textUpdate(CHAT, 1, "/model"));
+		const menu = await waitFor(() => port.created(CHAT).find((m) => m.text.includes("Choose a model")), {
+			what: "menu",
+		});
+		assert.match(menu.text, /data="\/model 0:/);
+		await t.agent.channel.handleUpdate(textUpdate(CHAT, 2, "/model faux/faux-thinker@high"));
+		await waitFor(() => port.textsIn(CHAT).some((text) => text.includes("thinking high")), {
+			what: "an item without @thinking has the configured level",
+		});
+
+		await t.agent.channel.handleUpdate(textUpdate(CHAT, 3, "/model default"));
+		await waitFor(
+			() => port.textsIn(CHAT).some((text) => text.includes("later/faux-thinker is unavailable (unknown model)")),
+			{ what: "unavailable default" },
+		);
+		assert.equal(await agentModel(t), "faux/faux-1@off", "the chat stays on a model that works");
+
+		t.agent.models.setProvider({
+			...faux.provider,
+			id: "later",
+			getModels: () => faux.models.map((model) => ({ ...model, provider: "later" })),
+		});
+		await t.agent.channel.handleUpdate(textUpdate(CHAT, 4, "/model default"));
+		await waitFor(() => port.textsIn(CHAT).some((text) => text.includes("(later/faux-thinker, thinking high)")), {
+			what: "configured default",
+		});
+		assert.equal(await agentModel(t), "later/faux-thinker@high");
+	} finally {
+		await t.close();
+		await cleanup();
+	}
+});

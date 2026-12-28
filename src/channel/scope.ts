@@ -11,7 +11,7 @@ import { telegramErrorSummary } from "../telegram/errors.ts";
 import type { TelegramPort } from "../telegram/port.ts";
 import type { ConversationDirectory } from "./conversations.ts";
 import { type ChatAddress, topic } from "./docs.ts";
-import type { ChannelHookSet } from "./hooks.ts";
+import type { ChannelHookSet, ChatModelChoice } from "./hooks.ts";
 
 /** Everything the update handlers and commands use once the channel has started. */
 export type ChannelRuntime = {
@@ -27,6 +27,8 @@ export type ChannelRuntime = {
 	readonly models: Models | undefined;
 	readonly model: ModelRef;
 	readonly thinkingLevel: ModelThinkingLevel;
+	/** The model the settings name; `model` differs when startup had to take a fallback. */
+	readonly configuredModel: ChatModelChoice;
 	/** Rich answers and command replies may carry buttons. */
 	readonly rich: boolean;
 	readonly downloadLimit: number;

@@ -76,6 +76,8 @@ export type ChannelCommandContext = {
 	readonly args: string;
 	/** The model and thinking level configured for the service. */
 	readonly configuredModel: ChatModelChoice;
+	/** The model taken at startup: the configured one, or the first available fallback. */
+	readonly startupModel: ChatModelChoice;
 	/** Send a Markdown answer in the same topic; rich mode keeps its buttons, plain mode sends it as text. */
 	readonly reply: (markdown: string) => Promise<void>;
 };

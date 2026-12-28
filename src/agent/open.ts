@@ -89,6 +89,11 @@ export async function openAgent(config: Config, deps: OpenAgentDeps = {}): Promi
 	const stt = deps.stt ?? sttFor(config);
 	const now = deps.now ?? Date.now;
 	const defaults = { model: ref, thinkingLevel: selected.thinkingLevel, cwd: config.workdir };
+	// What the settings name, which plugins see; `ref` is what runs when that one is unavailable at startup.
+	const configured = {
+		model: { provider: config.provider, modelId: config.modelId },
+		thinkingLevel: config.thinkingLevel,
+	};
 	const delivery = {
 		model: ref,
 		rich: config.telegramRich === "auto",
@@ -106,6 +111,7 @@ export async function openAgent(config: Config, deps: OpenAgentDeps = {}): Promi
 	const channel = createTelegramChannel({
 		...delivery,
 		hooks,
+		configuredModel: configured,
 		botToken: config.botToken,
 		allowedUserIds: config.allowedUserIds,
 		workdir: config.workdir,
@@ -162,7 +168,7 @@ export async function openAgent(config: Config, deps: OpenAgentDeps = {}): Promi
 		dataDir: config.dataDir,
 		log,
 		models,
-		configuredModel: { model: ref, thinkingLevel: selected.thinkingLevel },
+		configuredModel: configured,
 		now,
 		channel: (registered: Parameters<ChannelHookSet["register"]>[0]) => hooks.register(registered),
 		onHarness: (ready: (opened: Harness) => void) => harnessReady.push(ready),
