@@ -29,9 +29,12 @@ Set the key of one provider:
 | Exa | `EXA_API_KEY` |
 | Brave Search API | `BRAVE_API_KEY` |
 | Parallel | `PARALLEL_API_KEY` |
+| Keenable | `KEENABLE_API_KEY` |
 
 With several keys, the first in this order is used; `PI_SEARCH_PROVIDER=exa` picks one explicitly. Without a key the
 plugin does not load and tells you why.
+
+Keenable is used only when you set `PI_SEARCH_PROVIDER=keenable` and `KEENABLE_API_KEY`. It is never selected automatically.
 
 Search results are text from strangers. They reach the model inside a `<search_results>` block marked as untrusted
 data, and long text is cut. A failed search (wrong key, rate limit, timeout after 20 seconds) comes back to the model

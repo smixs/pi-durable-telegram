@@ -8,6 +8,7 @@ type Built = { path: string; method: "GET" | "POST"; headers: Record<string, str
 type Provider = {
 	name: string;
 	keyEnv: string;
+	explicitOnly?: boolean;
 	origin: string;
 	build(query: string, count: number, key: string): Built;
 	parse(json: unknown): Hit[];
@@ -27,6 +28,14 @@ const hit = (item: Record<string, unknown>, snippet: string, published: unknown)
 	snippet,
 	published: str(published),
 });
+
+function parseKeenable(body: unknown): Hit[] {
+	const results = (body as { results?: unknown } | null)?.results;
+	if (!Array.isArray(results)) throw new Error("keenable: unexpected response format");
+	return results
+		.filter((item) => item !== null && typeof item === "object" && !Array.isArray(item))
+		.map((item: Record<string, unknown>) => hit(item, str(item.snippet), item.published_at));
+}
 
 /** Request and response shapes per provider (official docs, June 2026); auto-pick order is this order. */
 export const PROVIDERS: readonly Provider[] = [
@@ -85,14 +94,27 @@ export const PROVIDERS: readonly Provider[] = [
 		parse: (body) =>
 			list((body as { results?: unknown }).results).map((item) => hit(item, chunks(item.excerpts), item.publish_date)),
 	},
+	{
+		name: "keenable",
+		keyEnv: "KEENABLE_API_KEY",
+		origin: "https://api.keenable.ai",
+		explicitOnly: true,
+		build: (query, count, key) => ({
+			path: "/v1/search",
+			...json({ "X-API-Key": key }, { query, max_results: count }),
+		}),
+		parse: parseKeenable,
+	},
 ];
 
 /** `PI_SEARCH_PROVIDER` when set, else the first provider whose key is present. Throws when none fits. */
 export function pickProvider(env: PluginContext["env"]): { provider: Provider; key: string } {
 	const wanted = env.PI_SEARCH_PROVIDER?.trim().toLowerCase();
-	const candidates = wanted ? PROVIDERS.filter((provider) => provider.name === wanted) : PROVIDERS;
+	const candidates = wanted
+		? PROVIDERS.filter((provider) => provider.name === wanted)
+		: PROVIDERS.filter((provider) => !provider.explicitOnly);
 	if (candidates.length === 0)
-		throw new Error(`unknown PI_SEARCH_PROVIDER ${wanted}: use tavily, exa, brave or parallel`);
+		throw new Error(`unknown PI_SEARCH_PROVIDER ${wanted}: use tavily, exa, brave, parallel or keenable`);
 	for (const provider of candidates) {
 		const key = env[provider.keyEnv]?.trim();
 		if (key) return { provider, key };

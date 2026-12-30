@@ -247,3 +247,50 @@ test("T-search-agent: no key fails the plugin at load; a provider error reaches 
 		await cleanup();
 	}
 });
+
+test("T-search-keenable: explicit selection sends the documented request and maps results", async () => {
+	const env = { KEENABLE_API_KEY: "kn-key", PI_SEARCH_PROVIDER: "keenable", TAVILY_API_KEY: "tv-key" };
+	respond = () => ({
+		status: 200,
+		body: JSON.stringify({
+			results: [
+				{ title: "K", url: "https://k.example", snippet: "keenable text", published_at: "2026-12-01" },
+				{ title: "No date", url: "https://k2.example", snippet: "second" },
+				null,
+			],
+		}),
+	});
+	const text = await run(env, { query: "pi agents", count: 3 });
+	assert.equal(seen.length, 1);
+	const request = seen[0] as Seen;
+	assert.equal(request.method, "POST");
+	assert.equal(request.url, "/v1/search");
+	assert.equal(request.headers["x-api-key"], "kn-key");
+	assert.deepEqual(JSON.parse(request.body), { query: "pi agents", max_results: 3 });
+	assert.match(text, /1\. K\n {3}https:\/\/k\.example\n {3}2026-12-01\n {3}keenable text/);
+	assert.match(text, /2\. No date\n {3}https:\/\/k2\.example\n {3}second/);
+
+	respond = () => ({ status: 200, body: JSON.stringify({ results: [] }) });
+	assert.match(await run(env, { query: "q" }), /No results/);
+});
+
+test("T-search-keenable-selection: Keenable is never picked automatically and requires its own key", () => {
+	assert.equal(pickProvider({ KEENABLE_API_KEY: "k", PARALLEL_API_KEY: "p" }).provider.name, "parallel");
+	assert.throws(() => pickProvider({ KEENABLE_API_KEY: "k" }), /no search key/);
+	assert.throws(
+		() => pickProvider({ PI_SEARCH_PROVIDER: "keenable", TAVILY_API_KEY: "t" }),
+		/PI_SEARCH_PROVIDER=keenable but KEENABLE_API_KEY is not set/,
+	);
+});
+
+test("T-search-keenable-errors: malformed responses and HTTP errors fail without echoing the key", async () => {
+	const env = { KEENABLE_API_KEY: "kn-secret", PI_SEARCH_PROVIDER: "keenable" };
+	for (const body of ["{}", "null", '{"results":"bad"}']) {
+		respond = () => ({ status: 200, body });
+		await assert.rejects(run(env, { query: "q" }), /keenable: unexpected response format/);
+	}
+	respond = () => ({ status: 401, body: "{}" });
+	await assert.rejects(run(env, { query: "q" }), {
+		message: "keenable rejected the key (HTTP 401): check KEENABLE_API_KEY",
+	});
+});
