@@ -30,11 +30,12 @@ variables win over the file). Invalid values stop the daemon at start with one l
 | `TELEGRAM_RICH` | no | `auto` | `auto`: answers are rich messages (tables, task lists, folds, buttons) streamed as native drafts with a stop button; `never`: Telegram HTML messages streamed by editing one message |
 | `PI_LOG_LEVEL` | no | `info` | `debug`, `info`, `warn` or `error` |
 | `PI_PLUGINS` | no | none | Comma-separated plugins to load: `search`, `mcp`, `skills`, `helpers`, `reminders`, `history`, `approval`, a path (absolute, `~` or relative to `PI_WORKDIR`) or an npm package installed in `<PI_DATA_DIR>/plugins`; see [plugins](plugins.md) |
-| `PI_SEARCH_PROVIDER` | no | first key found | `search` plugin: `tavily`, `exa`, `brave` or `parallel` |
+| `PI_SEARCH_PROVIDER` | no | first key found | `search` plugin: `tavily`, `exa`, `brave`, `parallel` or `keenable` (explicit selection only) |
 | `TAVILY_API_KEY` | no | | `search` plugin: Tavily key |
 | `EXA_API_KEY` | no | | `search` plugin: Exa key |
 | `BRAVE_API_KEY` | no | | `search` plugin: Brave Search API key |
 | `PARALLEL_API_KEY` | no | | `search` plugin: Parallel key |
+| `KEENABLE_API_KEY` | no | | `search` plugin: Keenable key, used with `PI_SEARCH_PROVIDER=keenable` |
 | `PI_MCP_CONFIG` | no | `<PI_WORKDIR>/.mcp.json` | `mcp` plugin: the MCP servers file (absolute, `~` or relative to `PI_WORKDIR`) |
 | `PI_MCP_TIMEOUT` | no | `30` | `mcp` plugin: seconds each server has to start and list its tools (keep under 60) |
 | `PI_SKILLS_DIRS` | no | | `skills` plugin: more comma-separated skill folders, after `<PI_WORKDIR>/skills` and pi's `~/.pi/agent/skills` |

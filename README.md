@@ -114,7 +114,7 @@ With `skills` and `helpers` enabled, successful writes and new tool results coun
 
 | Plugin | What it gives the agent | Status |
 |---|---|---|
-| Web search | looks things up on the internet with your Tavily, Exa, Brave or Parallel key | available |
+| Web search | looks things up on the internet with your Tavily, Exa, Brave, Parallel or Keenable key | available |
 | MCP | connects MCP servers: calendars, databases, your own tools | available |
 | Skills | a folder of instructions it reads when a task needs them | available |
 | Helpers | splits a job between background agents and gets their reports as new messages | available |

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add Keenable to the `search` plugin, enabled only with `PI_SEARCH_PROVIDER=keenable` and `KEENABLE_API_KEY`.
+
 ## 0.4.3 (2026-12-22)
 
 - Separate conversations and queues for private topics on the main bot, with the old chat and history unchanged.
